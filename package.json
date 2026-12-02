@@ -1,6 +1,6 @@
 {
   "name": "nayoshi",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Install Nayoshi general-project skills for Codex and Claude.",
   "private": true,
   "type": "module",
@@ -20,6 +20,7 @@
   ],
   "scripts": {
     "test": "node --test tests/installer.test.mjs",
+    "test:handoff": "uv run --python 3.12 --with PyYAML==6.0.3 python -B -m unittest discover -s tests -p test_handoff.py",
     "pack:check": "npm pack --dry-run --cache ./.npm-cache"
   },
   "keywords": [

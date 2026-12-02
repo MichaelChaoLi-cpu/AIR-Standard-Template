@@ -4,7 +4,7 @@ A compact, general-purpose project standard delivered as AI agent skills for Cod
 Nayoshi keeps project structure, source history, data versions, and repository health checks
 separate and explicit.
 
-**v0.0.1 · Nayoshi**
+**v0.1.0 · Nayoshi**
 
 > Born at No. 744.
 
@@ -20,6 +20,13 @@ separate and explicit.
 | `manage-data-version` | Initialize and operate DVC for the separate `data/` and `etc/` units |
 | `manage-git-version` | Manage commits, branches, releases, tags, and synchronization without absorbing DVC payloads |
 | `inspect-repo` | Perform a strictly read-only audit of structure, ownership, ignores, Git, DVC, and optional Python state |
+| `manage-project-registry` | Register the folder ID and record the installed release |
+| `manage-stage-control` | Check the stage of a specific handoff |
+| `manage-project-structure` | Apply the shared layout and optional data directories |
+| `setup-environment` | Set up or reproduce a project-local uv environment |
+| `prepare-handoff` | Write an outgoing YAML manifest |
+| `accept-handoff` | Review the manifest and record acceptance in JSON |
+| `merge-folders` | Merge the accepted files and write the dated log |
 
 The skills are installed for both agents:
 
@@ -39,32 +46,31 @@ From an existing target project directory, install the latest Nayoshi release:
 npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/latest --target .
 ```
 
-Install version `0.0.1` exactly:
+Install version `0.1.0` exactly:
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.0.1 --target .
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target .
 ```
 
 A successful installation ends with:
 
 ```text
-Installed version: 0.0.1
+Installed version: 0.1.0
 生在744番地。
 ```
 
 The installer:
 
-- installs the four bundled skills into both agent directories;
+- installs the bundled skills into both agent directories;
 - preserves all skills whose names are not owned by Nayoshi;
 - writes `.codex/nayoshi-install.json` with the exact installed version and inventory;
 - merges `.codex/skills/` and `.claude/skills/` into the target `.gitignore`;
 - never stages, commits, pushes, initializes Git/DVC, or creates the project structure.
 
-If Nayoshi skills already exist, review local changes and then explicitly replace only those four
-skills:
+If Nayoshi skills already exist, review local changes and replace the bundled skill directories:
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.0.1 \
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 \
   --target . --force
 ```
 
@@ -74,34 +80,77 @@ Then invoke the first skill in Codex or Claude:
 initialize-project
 ```
 
-## Project Standard
+## Folder Handoffs
 
-`initialize-project` establishes this layout:
+Register each working folder with a stable ID of 4–8 ASCII letters or digits, including
+at least one letter. The ID lives in `docs/nayoshi-project.json`.
 
-```text
-project/
-├── docs/                  # English working documents; tracked by Git
-├── data/                  # DVC payload; represented in Git by data.dvc
-├── rsc/                   # Source and reusable resources; tracked by Git
-├── etc/                   # DVC payload; represented in Git by etc.dvc
-│   └── project-settings.json
-├── .codex/
-│   ├── nayoshi-install.json
-│   └── skills/            # Ignored by Git
-└── .claude/
-    └── skills/            # Ignored by Git
+1. In `TG01xT`, run `prepare-handoff` and select the files to transfer. It writes
+   `docs/handoffs/outgoing/<handoff>.yaml`.
+2. In `TG01`, run `accept-handoff` with the absolute path to `TG01xT` and the handoff name.
+   A passing review allows the skill to write `docs/handoffs/incoming/<handoff>.json`.
+3. In `TG01`, run `merge-folders`. It copies the approved files, skips identical files,
+   verifies the result, and records `docs/handoffs/merged/TG01xT-TG01-YYYYMMDD.md`.
+
+For each data file, include a short English description and a content quantity, such
+as the number of rows and columns. The handoff tool calculates the exact byte size
+and retains the three fields in the acceptance record.
+
+A conflicting file or a change after acceptance requires another review. Use
+`manage-stage-control` to check an individual handoff. These skills use `uv` to run
+the YAML helper. The directory merge preserves the source folder and its history.
+
+### Try a handoff with two folders
+
+In a fresh test workspace, create both folders and install the same release in each.
+
+```bash
+mkdir TG01xT TG01
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target ./TG01xT
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target ./TG01
 ```
 
-Ownership is intentionally simple:
+Open each folder in Codex or Claude and invoke `initialize-project`. Use the directory
+names as their folder IDs and select the data-heavy layout. Git and DVC can stay disabled.
+Put a small CSV in `TG01xT/data/processed/`, then follow the three steps above. The
+recipient must have access to the sender’s absolute path. Successful acceptance creates
+the JSON, and a successful merge creates the dated log.
 
-| Owner | Paths |
-|---|---|
-| Git | `docs/`, `rsc/`, root metadata, `data.dvc`, `etc.dvc`, and DVC configuration |
-| DVC | Contents of `data/` and `etc/`, tracked as two separate units |
-| Local only | `.codex/skills/`, `.claude/skills/`, `.venv/`, `.env`, and caches |
+## Project Standard
 
-DVC is not a secrets manager. Credentials, tokens, and private keys must not be stored in
-`data/`, `etc/`, Git, or DVC metadata.
+A basic project uses four directories. Data-heavy initialization creates the subdirectories
+shown under `data/` and `rsc/`. Handoff records appear as each handoff step runs.
+
+```text
+TG01/
+├── docs/                  # English working documents
+│   ├── nayoshi-project.json
+│   └── handoffs/
+│       ├── outgoing/      # *.yaml
+│       ├── incoming/      # *.json
+│       └── merged/        # TG01xT-TG01-YYYYMMDD.md
+├── data/                  # Datasets and generated outputs
+│   ├── raw/
+│   ├── processed/
+│   ├── exp/       # Intermediate outputs and run records
+│   └── results/
+├── rsc/                   # Source code and reusable resources
+│   ├── preprocessing/ # Data preparation scripts
+│   ├── exp/           # Experiment scripts
+│   └── analyses/      # Analysis and output generation scripts
+├── etc/                   # Configuration and language settings
+│   └── project-settings.json
+├── .codex/skills/
+└── .claude/skills/
+```
+
+Git and DVC are independent, optional choices. With neither enabled, the project is a plain folder and supports the same handoff workflow.
+
+- Git · Track `docs/`, `rsc/`, and shared project metadata. Keep data and configuration payloads local by default.
+- DVC · Track `data/` and `etc/` separately. Standalone mode stores `data.dvc` and `etc.dvc` in the project folder.
+- Git + DVC · Git also tracks the DVC pointers and shared DVC configuration.
+
+Skill directories, `.venv/`, `.env`, and caches are local. Keep credentials and private keys in an approved secret store.
 
 ## Persistent Language Policy
 
@@ -113,7 +162,7 @@ You may communicate with me in any language. All project working documents will 
 English so the repository remains consistent for the team.
 ```
 
-The answer is normalized when practical and stored in the DVC-managed
+The answer is normalized when practical and stored locally in
 `etc/project-settings.json`:
 
 ```json
@@ -158,7 +207,7 @@ nayoshi --version
 |---|---|
 | `--target <directory>` | Existing project root; defaults to the current directory |
 | `--source <checkout>` | Existing local Nayoshi checkout for development or testing |
-| `--force` | Replace only the four Nayoshi skill directories |
+| `--force` | Replace only the bundled Nayoshi skill directories |
 | `--help` | Show command help |
 | `--version` | Print the installer version |
 
@@ -178,6 +227,7 @@ Run tests and inspect the npm package payload:
 
 ```bash
 npm test
+npm run test:handoff
 npm run pack:check
 ```
 
@@ -191,6 +241,6 @@ Nayoshi uses `MAJOR.MINOR.PATCH` versioning.
 | `MINOR` | Skills or backward-compatible capabilities are added or removed |
 | `PATCH` | Existing skills, documentation, or installer behavior is corrected |
 
-Current release: `0.0.1`.
+The current release is `0.1.0`.
 
 > Born at No. 744.

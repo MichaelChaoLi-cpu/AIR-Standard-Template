@@ -1,0 +1,4 @@
+interface:
+  display_name: "Set Up Environment"
+  short_description: "Create or reproduce a project-local uv environment"
+  default_prompt: "Use $setup-environment for this Nayoshi project."

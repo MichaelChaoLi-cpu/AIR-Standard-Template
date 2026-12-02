@@ -1,0 +1,4 @@
+interface:
+  display_name: "Manage Stage Control"
+  short_description: "Inspect verified handoff progress"
+  default_prompt: "Use $manage-stage-control for this Nayoshi project."

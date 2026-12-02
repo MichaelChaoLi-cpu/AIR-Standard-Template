@@ -3,7 +3,7 @@
 一套面向通用项目的轻量标准，以 Codex 和 Claude 的 AI Agent Skills 形式提供。Nayoshi
 将项目结构、源码历史、数据版本和仓库健康检查拆分为职责明确的独立技能。
 
-**v0.0.1 · Nayoshi**
+**v0.1.0 · Nayoshi**
 
 > 生在744番地。
 
@@ -19,6 +19,13 @@
 | `manage-data-version` | 为独立的 `data/` 和 `etc/` 单元初始化并操作 DVC |
 | `manage-git-version` | 管理提交、分支、发布、标签和同步，同时避免把 DVC payload 纳入 Git |
 | `inspect-repo` | 严格只读地审计结构、所有权、忽略规则、Git、DVC 和可选 Python 状态 |
+| `manage-project-registry` | 登记目录 ID 和已安装版本 |
+| `manage-stage-control` | 检查指定交接的状态 |
+| `manage-project-structure` | 建立标准目录和可选的数据目录 |
+| `setup-environment` | 使用 uv 建立或复现项目环境 |
+| `prepare-handoff` | 生成交出 YAML |
+| `accept-handoff` | 检阅 YAML 并在通过后写入接收 JSON |
+| `merge-folders` | 合并核准文件并写入日志 |
 
 技能会同时安装到两个 Agent 目录：
 
@@ -38,31 +45,31 @@
 npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/latest --target .
 ```
 
-精确安装 `0.0.1`：
+精确安装 `0.1.0`：
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.0.1 --target .
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target .
 ```
 
 安装成功时，最后两行是：
 
 ```text
-Installed version: 0.0.1
+Installed version: 0.1.0
 生在744番地。
 ```
 
 安装器会：
 
-- 将四个内置技能安装到 Codex 和 Claude 两个目录；
+- 将内置技能安装到 Codex 和 Claude 两个目录；
 - 保留所有不属于 Nayoshi 的其他技能；
 - 写入 `.codex/nayoshi-install.json`，记录精确版本和技能清单；
 - 将 `.codex/skills/` 和 `.claude/skills/` 合并写入目标 `.gitignore`；
 - 不执行 stage、commit、push，不初始化 Git/DVC，也不创建项目标准目录。
 
-如果目标中已经存在 Nayoshi 技能，请先检查本地修改，再显式替换这四个技能：
+如果目标中已经存在 Nayoshi 技能，请先检查本地修改，再显式替换这些内置技能：
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.0.1 \
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 \
   --target . --force
 ```
 
@@ -72,34 +79,74 @@ npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.0.1 \
 initialize-project
 ```
 
-## 项目标准
+## 目录交接
 
-`initialize-project` 建立以下结构：
+给每个工作目录登记一个稳定 ID，使用 4–8 位英文字母或数字，至少含一个字母。ID 保存在
+`docs/nayoshi-project.json`。
 
-```text
-project/
-├── docs/                  # 英文工作文档；由 Git 管理
-├── data/                  # DVC payload；在 Git 中以 data.dvc 表示
-├── rsc/                   # 源码和可复用资源；由 Git 管理
-├── etc/                   # DVC payload；在 Git 中以 etc.dvc 表示
-│   └── project-settings.json
-├── .codex/
-│   ├── nayoshi-install.json
-│   └── skills/            # 被 Git 忽略
-└── .claude/
-    └── skills/            # 被 Git 忽略
+1. 在 `TG01xT` 运行 `prepare-handoff` 并选定交付文件，生成
+   `docs/handoffs/outgoing/<handoff>.yaml`。
+2. 在 `TG01` 运行 `accept-handoff`，传入 `TG01xT` 的绝对路径和交接名。审查通过后，
+   接收方才会写入 `docs/handoffs/incoming/<handoff>.json`。
+3. 在 `TG01` 运行 `merge-folders`，复制核准文件，跳过内容相同的文件，校验后生成
+   `docs/handoffs/merged/TG01xT-TG01-YYYYMMDD.md`。
+
+每个数据文件附一条简短的英文用途说明和内容量，例如数据行数与列数。交接工具计算实际字节数，
+并把用途、内容量和字节数一并保存在接收记录中。
+
+同名文件内容冲突或接收后内容有变化时，需要重新审查。用 `manage-stage-control` 查看
+某次交接的状态。交接技能通过 `uv` 运行 YAML 工具，合并保留原目录及其历史。
+
+### 用两个目录试跑交接
+
+在新的测试工作区创建两个目录，并在两边安装同一版本。
+
+```bash
+mkdir TG01xT TG01
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target ./TG01xT
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target ./TG01
 ```
 
-所有权规则保持简单明确：
+分别在 Codex 或 Claude 中打开两个目录并运行 `initialize-project`。用目录名作为各自
+的 ID，选择重数据布局。第一次试跑可以跳过 Git 和 DVC。
+把一份小 CSV 放进 `TG01xT/data/processed/`，按上面三步完成交接。接收方需要能访问
+交出方的绝对路径。接收通过后会生成 JSON，合并成功后会生成带日期的日志。
 
-| 管理者 | 路径 |
-|---|---|
-| Git | `docs/`、`rsc/`、根目录元数据、`data.dvc`、`etc.dvc` 和 DVC 配置 |
-| DVC | `data/` 与 `etc/` 的内容，分别作为两个独立单元 |
-| 仅本地 | `.codex/skills/`、`.claude/skills/`、`.venv/`、`.env` 和缓存 |
+## 项目标准
 
-DVC 不是秘密管理器。凭据、token 和私钥不得存入 `data/`、`etc/`、Git 或 DVC
-元数据。
+基础项目有四个目录。选择重数据模式后会创建下图中 `data/` 和 `rsc/` 的子目录。
+交接记录随各步骤生成。
+
+```text
+TG01/
+├── docs/                  # 英文工作文档
+│   ├── nayoshi-project.json
+│   └── handoffs/
+│       ├── outgoing/      # *.yaml
+│       ├── incoming/      # *.json
+│       └── merged/        # TG01xT-TG01-YYYYMMDD.md
+├── data/                  # 数据集和项目产物
+│   ├── raw/
+│   ├── processed/
+│   ├── exp/       # 实验中间产物和运行记录
+│   └── results/
+├── rsc/                   # 源码和可复用资源
+│   ├── preprocessing/ # 数据预处理脚本
+│   ├── exp/           # 实验脚本
+│   └── analyses/      # 分析和产物生成脚本
+├── etc/                   # 项目配置和语言设置
+│   └── project-settings.json
+├── .codex/skills/
+└── .claude/skills/
+```
+
+Git 和 DVC 可分别选用。两者都未启用时，项目是普通文件夹，照常支持交接。
+
+- Git · 管理 `docs/`、`rsc/` 和共享项目元数据。数据和配置内容默认保留在本地。
+- DVC · 分别管理 `data/` 和 `etc/`。独立模式下，`data.dvc` 和 `etc.dvc` 保存在本地项目目录。
+- Git + DVC · Git 同时追踪 DVC 指针和共享配置。
+
+技能目录、`.venv/`、`.env` 和缓存保留在本地。凭据和私钥应存放在团队认可的秘密管理工具中。
 
 ## 持久化语言策略
 
@@ -111,7 +158,7 @@ You may communicate with me in any language. All project working documents will 
 English so the repository remains consistent for the team.
 ```
 
-回答会在可行时转换为标准语言标签，并保存到由 DVC 管理的
+回答会在可行时转换为标准语言标签，并保存到本地的
 `etc/project-settings.json`：
 
 ```json
@@ -155,7 +202,7 @@ nayoshi --version
 |---|---|
 | `--target <directory>` | 已存在的项目根目录；默认是当前目录 |
 | `--source <checkout>` | 用于开发或测试的本地 Nayoshi checkout |
-| `--force` | 仅替换四个 Nayoshi 技能目录 |
+| `--force` | 仅替换 Nayoshi 的内置技能目录 |
 | `--help` | 显示帮助 |
 | `--version` | 输出安装器版本 |
 
@@ -175,6 +222,7 @@ node bin/nayoshi.mjs --source . --target ../my-project
 
 ```bash
 npm test
+npm run test:handoff
 npm run pack:check
 ```
 
@@ -188,6 +236,6 @@ Nayoshi 使用 `主版本号.次版本号.修订号`。
 | 次版本号 | 新增、移除技能或加入向后兼容能力 |
 | 修订号 | 修正现有技能、文档或安装器行为 |
 
-当前版本：`0.0.1`。
+当前发布版本为 `0.1.0`。
 
 > 生在744番地。

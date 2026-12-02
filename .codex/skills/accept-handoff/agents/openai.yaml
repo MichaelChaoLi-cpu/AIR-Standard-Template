@@ -1,0 +1,4 @@
+interface:
+  display_name: "Accept Handoff"
+  short_description: "Review an incoming YAML and record acceptance"
+  default_prompt: "Use $accept-handoff for this Nayoshi project."

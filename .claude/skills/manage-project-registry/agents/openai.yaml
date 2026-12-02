@@ -1,0 +1,4 @@
+interface:
+  display_name: "Manage Project Registry"
+  short_description: "Register folder IDs and installed Nayoshi versions"
+  default_prompt: "Use $manage-project-registry for this Nayoshi project."

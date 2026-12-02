@@ -1,0 +1,4 @@
+interface:
+  display_name: "Prepare Handoff"
+  short_description: "Write a YAML handoff with a verified file list"
+  default_prompt: "Use $prepare-handoff for this Nayoshi project."

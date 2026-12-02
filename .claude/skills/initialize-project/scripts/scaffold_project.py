@@ -9,6 +9,15 @@ from pathlib import Path
 
 
 DIRECTORIES = ("docs", "data", "rsc", "etc", ".codex/skills", ".claude/skills")
+DATA_LAYOUT_DIRECTORIES = (
+    "data/raw",
+    "data/processed",
+    "data/exp",
+    "data/results",
+    "rsc/preprocessing",
+    "rsc/exp",
+    "rsc/analyses",
+)
 IGNORE_ENTRIES = (
     ".codex/skills/",
     ".claude/skills/",
@@ -19,14 +28,16 @@ IGNORE_ENTRIES = (
     ".pytest_cache/",
     ".ruff_cache/",
     ".DS_Store",
+    "/.nayoshi-handoff.lock/",
+    "/.nayoshi-merge-*/",
 )
 READMES = {
-    "docs/README.md": "# Documentation\n\nWorking documentation is written in English and tracked by Git.\n",
-    "data/README.md": "# Data\n\nThis directory is managed as the separate DVC unit `data.dvc`.\n",
-    "rsc/README.md": "# Resources\n\nSource code and reusable project resources are tracked by Git.\n",
+    "docs/README.md": "# Documentation\n\nEnglish working documents and handoff records. Use Git when enabled.\n",
+    "data/README.md": "# Data\n\nProject datasets and outputs. If DVC is enabled, track this directory as `data.dvc`.\n",
+    "rsc/README.md": "# Resources\n\nSource code and reusable project resources. Use Git when enabled.\n",
     "etc/README.md": (
         "# Project Artifacts\n\n"
-        "This directory is managed as the separate DVC unit `etc.dvc`. "
+        "Project configuration lives here. If DVC is enabled, track this directory as `etc.dvc`. "
         "Do not store credentials or unencrypted secrets here.\n"
     ),
 }
@@ -45,6 +56,7 @@ def parse_args() -> argparse.Namespace:
         "--conversation-language",
         help="Persisted BCP 47 conversation language, for example en, zh-CN, or ja",
     )
+    parser.add_argument("--data-layout", action="store_true", help="Include the data-heavy layout")
     parser.add_argument("--pretty", action="store_true", help="Pretty-print JSON")
     return parser.parse_args()
 
@@ -96,13 +108,15 @@ def read_settings(path: Path) -> dict[str, object]:
     return status
 
 
-def inspect(root: Path) -> dict[str, object]:
+def inspect(root: Path, data_layout: bool = False) -> dict[str, object]:
     ignore_path = root / ".gitignore"
     existing_ignore = normalized_existing_lines(ignore_path)
     return {
         "root": str(root),
         "root_exists": root.exists(),
-        "missing_directories": [name for name in DIRECTORIES if not (root / name).is_dir()],
+        "missing_directories": [
+            name for name in layout(data_layout) if not (root / name).is_dir()
+        ],
         "missing_readmes": [name for name in READMES if not (root / name).exists()],
         "missing_ignore_entries": [entry for entry in IGNORE_ENTRIES if entry not in existing_ignore],
         "gitignore_exists": ignore_path.is_file(),
@@ -110,9 +124,27 @@ def inspect(root: Path) -> dict[str, object]:
     }
 
 
-def apply_scaffold(root: Path, conversation_language: str | None) -> dict[str, object]:
+def layout(data_layout: bool) -> tuple[str, ...]:
+    return DIRECTORIES + (DATA_LAYOUT_DIRECTORIES if data_layout else ())
+
+
+def apply_scaffold(
+    root: Path, conversation_language: str | None, data_layout: bool = False
+) -> dict[str, object]:
     if not root.exists() or not root.is_dir():
         raise SystemExit(f"Target root must be an existing directory: {root}")
+
+    directories = layout(data_layout)
+    for name in directories + (*READMES, SETTINGS_PATH, ".gitignore"):
+        path = root / name
+        for candidate in (path, *path.parents):
+            if candidate == root:
+                break
+            if candidate.is_symlink():
+                raise SystemExit(f"Refusing to scaffold through symlink: {candidate}")
+        expected_type = path.is_dir() if name in directories else path.is_file()
+        if path.exists() and not expected_type:
+            raise SystemExit(f"Unexpected path type: {path}")
 
     settings_path = root / SETTINGS_PATH
     settings_status = read_settings(settings_path)
@@ -133,7 +165,7 @@ def apply_scaffold(root: Path, conversation_language: str | None) -> dict[str, o
     created: list[str] = []
     preserved: list[str] = []
 
-    for name in DIRECTORIES:
+    for name in directories:
         path = root / name
         if path.exists():
             if not path.is_dir():
@@ -191,7 +223,7 @@ def apply_scaffold(root: Path, conversation_language: str | None) -> dict[str, o
         "root": str(root),
         "created": created,
         "preserved": preserved,
-        "postcheck": inspect(root),
+        "postcheck": inspect(root, data_layout),
         "not_performed": [
             "Git initialization or commit",
             "DVC initialization, add, or remote configuration",
@@ -204,7 +236,8 @@ def main() -> None:
     args = parse_args()
     root = Path(args.root).expanduser().resolve()
     result = (
-        apply_scaffold(root, args.conversation_language) if args.apply else inspect(root)
+        apply_scaffold(root, args.conversation_language, args.data_layout)
+        if args.apply else inspect(root, args.data_layout)
     )
     print(json.dumps(result, indent=2 if args.pretty else None, sort_keys=True))
 

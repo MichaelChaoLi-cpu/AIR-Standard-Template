@@ -13,23 +13,23 @@ changes. Act on the user-confirmed project root and honor repository-local instr
 At the start, read `etc/project-settings.json` when available. Use
 `communication.language` for conversation and keep repository working documents and commit
 messages in the `documentation.language`, which must be `en`. Do not modify the settings file in
-this skill; Git should see only the resulting `etc.dvc` pointer update, never the file itself.
+this skill. When DVC tracks `etc/`, the shared update is the `etc.dvc` pointer.
 
 ## Git ownership contract
 
-Git directly tracks:
+For projects that opt into Git, the standard tracked paths are:
 
 ```text
 docs/
 rsc/
 README.md and other root project metadata
 .gitignore
-.dvcignore
-.dvc/config
-data.dvc
-etc.dvc
 Python metadata such as pyproject.toml, uv.lock, and .python-version when present
 ```
+
+When DVC is also enabled, track its pointers and shared configuration. For a Git-only project,
+leave `data/` and `etc/` local by default. In a newly initialized Git repository without DVC,
+add `/data/` and `/etc/` to `.gitignore` unless the project's policy specifies otherwise.
 
 Git must not directly track the contents of `data/`, `etc/`, `.codex/skills/`,
 `.claude/skills/`, `.venv/`, `.env`, caches, or credentials. An ignore entry does not untrack an
@@ -62,8 +62,8 @@ If the target is not a Git repository and initialization was requested, initiali
 branch `main`. Do not make an initial commit automatically. Add only user-provided remotes; use
 `origin` for the primary project remote. Ask before changing any existing remote URL.
 
-Verify that `.gitignore` includes `.codex/skills/`, `.claude/skills/`, `.venv/`, `.env`, and
-common local caches, and that DVC owns `data/` and `etc/` before proposing a commit.
+Verify that `.gitignore` covers the installed skills, `.venv/`, `.env`, and local caches.
+Check DVC ownership only when DVC is configured.
 
 ## Commit
 

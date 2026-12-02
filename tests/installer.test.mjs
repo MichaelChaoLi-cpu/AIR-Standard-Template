@@ -17,10 +17,17 @@ import { fileURLToPath } from "node:url";
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const cli = join(repoRoot, "bin", "nayoshi.mjs");
 const expectedSkills = [
+  "accept-handoff",
   "initialize-project",
   "inspect-repo",
   "manage-data-version",
   "manage-git-version",
+  "manage-project-registry",
+  "manage-project-structure",
+  "manage-stage-control",
+  "merge-folders",
+  "prepare-handoff",
+  "setup-environment",
 ];
 
 function run(...args) {
@@ -41,18 +48,18 @@ function skillNames(root, agent) {
 test("reports version and GitHub npx installation commands", () => {
   const version = run("--version");
   assert.equal(version.status, 0, version.stderr);
-  assert.equal(version.stdout.trim(), "0.0.1");
+  assert.equal(version.stdout.trim(), "0.1.0");
 
   const help = run("--help");
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /AIR-Standard-Template#version\/latest --target \./);
-  assert.match(help.stdout, /AIR-Standard-Template#version\/0\.0\.1 --target \./);
+  assert.match(help.stdout, /AIR-Standard-Template#version\/0\.1\.0 --target \./);
 });
 
 test("keeps package and release metadata aligned", () => {
   const manifest = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
   assert.equal(manifest.name, "nayoshi");
-  assert.equal(manifest.version, "0.0.1");
+  assert.equal(manifest.version, "0.1.0");
   assert.equal(manifest.nayoshi.latestRef, "version/latest");
   assert.equal(manifest.bin.nayoshi, "./bin/nayoshi.mjs");
 });
@@ -68,7 +75,7 @@ test("installs both agent skill sets and preserves unrelated skills", () => {
 
     const result = run("--target", root);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout.trim().split("\n").at(-2), "Installed version: 0.0.1");
+    assert.equal(result.stdout.trim().split("\n").at(-2), "Installed version: 0.1.0");
     assert.equal(result.stdout.trim().split("\n").at(-1), "生在744番地。");
 
     for (const agent of [".codex", ".claude"]) {
@@ -87,8 +94,8 @@ test("installs both agent skill sets and preserves unrelated skills", () => {
     );
     assert.equal(installManifest.schema, "nayoshi-install/1");
     assert.equal(installManifest.package, "nayoshi");
-    assert.equal(installManifest.version, "0.0.1");
-    assert.equal(installManifest.releaseBranch, "version/0.0.1");
+    assert.equal(installManifest.version, "0.1.0");
+    assert.equal(installManifest.releaseBranch, "version/0.1.0");
     assert.equal(installManifest.latestBranch, "version/latest");
     assert.deepEqual(installManifest.skills, expectedSkills);
     assert.deepEqual(installManifest.targets, ["codex", "claude"]);
@@ -197,7 +204,7 @@ test("rejects source version mismatches and nested targets", () => {
     );
     const mismatch = run("--source", source, "--target", target);
     assert.equal(mismatch.status, 1);
-    assert.match(mismatch.stderr, /installer version 0\.0\.1.*selected source version 9\.9\.9/);
+    assert.match(mismatch.stderr, /installer version 0\.1\.0.*selected source version 9\.9\.9/);
 
     const nested = join(repoRoot, ".nested-installer-target");
     mkdirSync(nested, { recursive: true });
@@ -222,7 +229,7 @@ test("ships English, Chinese, and Japanese documentation", () => {
   for (const [name, message] of Object.entries(localizedMessages)) {
     const content = readFileSync(join(repoRoot, name), "utf8");
     assert.match(content, /Nayoshi/);
-    assert.match(content, /0\.0\.1/);
+    assert.match(content, /0\.1\.0/);
     assert.equal(content.includes(message), true);
   }
 });

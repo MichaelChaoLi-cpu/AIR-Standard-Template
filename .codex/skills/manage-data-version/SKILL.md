@@ -6,7 +6,7 @@ description: Manage DVC ownership and versions for the standard data/ and etc/ d
 # Manage Data Version
 
 Manage DVC state for a general-purpose team project while keeping Git and DVC ownership separate.
-Act on the user-confirmed project root.
+Act on the user-confirmed project root when the user chooses to use DVC. Git integration is optional.
 
 ## Persistent language
 
@@ -26,8 +26,9 @@ etc/   -> etc.dvc
 ```
 
 Track the two directories separately. Do not collapse them into one parent unit and do not track
-their contents directly with Git. Git owns the DVC metadata and the contents of `docs/` and
-`rsc/`. Never run `dvc add docs/` or `dvc add rsc/` under this standard.
+their contents directly with Git. When both tools are enabled, Git tracks the DVC metadata and the
+contents of `docs/` and `rsc/`. In standalone DVC mode the pointer files remain local. Never run
+`dvc add docs/` or `dvc add rsc/` under this standard.
 
 DVC is not a secrets manager. Before adding `etc/`, inspect filenames and configuration patterns
 for likely credentials or private keys without printing secret values. Stop and ask the user to
@@ -35,7 +36,8 @@ remove or externalize suspected secrets before tracking them.
 
 ## Inspect first
 
-Before every mutation, inspect:
+Before every mutation, inspect DVC. Run the Git checks only when the selected folder is itself
+a Git working tree:
 
 ```bash
 git status --short --branch
@@ -61,13 +63,14 @@ language before changing state.
    project toolchain exists, an isolated `uv` tool install is acceptable. Use `uv add --dev dvc`
    for a Python project that records development tools, or `uv tool install dvc` when DVC should
    remain independent of a non-Python project. Install only the extra required by the chosen remote.
-3. If `.dvc/` is absent, ask before running `dvc init`.
+3. When requested and `.dvc/` is absent, run `dvc init` for a project using Git integration.
+   If the project is DVC-only, run `dvc init --no-scm` at the project root.
 4. If the user supplies a storage address, use remote name `storage`. Ask before changing any
    existing remote URL or default remote.
 5. Run `dvc add data/` and `dvc add etc/` separately. If either directory is empty, place a minimal
    English ownership `README.md` inside it before the initial add; do not overwrite existing files.
-6. Verify that Git sees `data.dvc`, `etc.dvc`, and required ignore/config metadata, but not DVC
-   payload files.
+6. Verify `data.dvc` and `etc.dvc` using `dvc status`. If Git is enabled, verify it sees the
+   pointer and shared config changes and excludes the DVC payload files.
 
 Do not upload data or create a Git commit as an implicit part of initialization. Hand the metadata
 changes to `manage-git-version` only when the user asks to commit them.
@@ -81,8 +84,8 @@ dvc add data/
 dvc add etc/
 ```
 
-Do not run both commands when only one unit changed. Review `git status --short` and the pointer
-diffs afterward. The Git change should be metadata, not payload content.
+Do not run both commands when only one unit changed. Review the pointer changes afterward; use
+`git status --short` only in Git-integrated projects.
 
 ## Remote management
 

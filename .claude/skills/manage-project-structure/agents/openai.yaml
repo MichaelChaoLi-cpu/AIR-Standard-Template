@@ -1,0 +1,4 @@
+interface:
+  display_name: "Manage Project Structure"
+  short_description: "Create or align standard project directories"
+  default_prompt: "Use $manage-project-structure for this Nayoshi project."

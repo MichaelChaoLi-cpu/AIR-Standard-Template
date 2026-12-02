@@ -7,8 +7,13 @@ import argparse
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "manage-project-registry/scripts"))
+from project_registry import read_registry
 
 
 STANDARD_DIRS = ("docs", "data", "rsc", "etc")
@@ -68,11 +73,21 @@ def add_finding(
     )
 
 
-def inspect_git(root: Path) -> dict[str, Any]:
-    is_repo = run(root, ["git", "rev-parse", "--is-inside-work-tree"])["ok"]
-    result: dict[str, Any] = {"is_repository": is_repo}
-    if not is_repo:
+def inspect_git(root: Path, dvc_units: set[str]) -> dict[str, Any]:
+    marker = root / ".git"
+    configured = marker.exists() or marker.is_symlink()
+    git_bin = shutil.which("git")
+    result: dict[str, Any] = {
+        "configured": configured,
+        "available": git_bin is not None,
+        "is_repository": False,
+    }
+    if not configured or git_bin is None:
         return result
+    top = run(root, [git_bin, "rev-parse", "--show-toplevel"])
+    if not top["ok"] or Path(top["stdout"]).resolve() != root:
+        return result
+    result["is_repository"] = True
 
     status = run(root, ["git", "status", "--short", "--branch"])
     branch = run(root, ["git", "branch", "--show-current"])
@@ -81,7 +96,7 @@ def inspect_git(root: Path) -> dict[str, Any]:
     tracked = run(root, ["git", "ls-files", "-z"])
     tracked_files = [item for item in tracked["stdout"].split("\x00") if item]
     tracked_payload = [
-        item for item in tracked_files if item.startswith("data/") or item.startswith("etc/")
+        item for item in tracked_files if item.partition("/")[0] in dvc_units and "/" in item
     ]
     tracked_local = [
         item
@@ -122,22 +137,24 @@ def inspect_git(root: Path) -> dict[str, Any]:
 
 
 def inspect_dvc(root: Path) -> dict[str, Any]:
-    available = shutil.which("dvc") is not None
-    initialized = (root / ".dvc").is_dir()
+    tool = shutil.which("dvc", path=str(root / ".venv" / "bin")) or shutil.which("dvc")
+    marker = root / ".dvc"
+    pointer_paths = [root / f"{unit}.dvc" for unit in ("data", "etc", "docs", "rsc")]
     result: dict[str, Any] = {
-        "available": available,
-        "initialized": initialized,
+        "configured": any(path.exists() or path.is_symlink() for path in [marker, *pointer_paths]),
+        "available": tool is not None,
+        "initialized": marker.is_dir(),
         "data_pointer": (root / "data.dvc").is_file(),
         "etc_pointer": (root / "etc.dvc").is_file(),
         "forbidden_docs_pointer": (root / "docs.dvc").exists(),
         "forbidden_rsc_pointer": (root / "rsc.dvc").exists(),
     }
-    if not available or not initialized:
+    if tool is None or not result["initialized"]:
         return result
 
-    status = run(root, ["dvc", "status"])
-    remote_names = run(root, ["dvc", "remote", "list"])
-    default_remote = run(root, ["dvc", "config", "core.remote"])
+    status = run(root, [tool, "status"])
+    remote_names = run(root, [tool, "remote", "list"])
+    default_remote = run(root, [tool, "config", "core.remote"])
     # DVC remote output contains URLs; expose names only.
     names = [line.split()[0] for line in remote_names["stdout"].splitlines() if line.split()]
     result.update(
@@ -239,9 +256,12 @@ def build_findings(
         if not exists:
             add_finding(findings, "warning", "structure", f"Missing standard directory: {name}/", "initialize-project")
 
-    if not git["is_repository"]:
-        add_finding(findings, "warning", "git", "Target is not a Git repository.", "manage-git-version")
-    else:
+    if git["configured"] and not git["is_repository"]:
+        message = "Git metadata exists, but the working tree could not be verified."
+        if not git["available"]:
+            message = "Git metadata exists, but the Git executable is unavailable."
+        add_finding(findings, "warning", "git", message, "manage-git-version")
+    if git["is_repository"]:
         for path in git["tracked_payload_violations"]:
             add_finding(findings, "critical", "ownership", f"DVC payload is tracked directly by Git: {path}", "manage-git-version")
         for path in git["tracked_local_violations"]:
@@ -252,19 +272,18 @@ def build_findings(
             if not covered:
                 add_finding(findings, "warning", "ignore", f"Missing Git ignore coverage for {label}", "initialize-project")
 
-    if not dvc["available"]:
-        add_finding(findings, "warning", "dvc", "DVC is not available on PATH.", "manage-data-version")
-    if not dvc["initialized"]:
-        add_finding(findings, "warning", "dvc", "DVC is not initialized.", "manage-data-version")
-    for key, label in (("data_pointer", "data.dvc"), ("etc_pointer", "etc.dvc")):
-        if not dvc[key]:
-            add_finding(findings, "warning", "dvc", f"Missing standard DVC pointer: {label}", "manage-data-version")
+    if dvc["configured"]:
+        if not dvc["available"]:
+            add_finding(findings, "warning", "dvc", "DVC metadata exists, but the DVC executable is unavailable.", "manage-data-version")
+        if not dvc["initialized"]:
+            add_finding(findings, "warning", "dvc", "DVC metadata exists without a .dvc directory.", "manage-data-version")
+        for key, label in (("data_pointer", "data.dvc"), ("etc_pointer", "etc.dvc")):
+            if not dvc[key]:
+                add_finding(findings, "info", "dvc", f"No DVC pointer for the optional unit {label}.", "manage-data-version")
     if dvc["forbidden_docs_pointer"]:
         add_finding(findings, "critical", "ownership", "docs/ is incorrectly represented as a DVC unit.", "manage-data-version")
     if dvc["forbidden_rsc_pointer"]:
         add_finding(findings, "critical", "ownership", "rsc/ is incorrectly represented as a DVC unit.", "manage-data-version")
-    if dvc.get("initialized") and not dvc.get("remote_names"):
-        add_finding(findings, "warning", "dvc", "No DVC remote is configured for team reproduction.", "manage-data-version")
     if dvc.get("status_ok") is False:
         add_finding(findings, "warning", "dvc", "DVC status returned an error.", "manage-data-version")
 
@@ -302,17 +321,31 @@ def main() -> None:
         raise SystemExit(f"Target root must be an existing directory: {root}")
 
     structure = {name: (root / name).is_dir() for name in STANDARD_DIRS}
-    git = inspect_git(root)
     dvc = inspect_dvc(root)
+    git = inspect_git(root, {unit for unit in ("data", "etc") if dvc[f"{unit}_pointer"]})
     python = inspect_python(root)
     settings = inspect_project_settings(root)
     findings = build_findings(structure, git, dvc, python, settings)
+    try:
+        identity = read_registry(root)
+    except (OSError, ValueError):
+        identity = None
+        add_finding(findings, "warning", "identity", "Project folder ID is missing or invalid.", "manage-project-registry")
     severities = {finding["severity"] for finding in findings}
     overall = "critical" if "critical" in severities else "warning" if "warning" in severities else "pass"
     report = {
         "overall": overall,
         "root": str(root),
         "structure": structure,
+        "identity": identity,
+        "data_layout": {
+            name: (root / "data" / name).is_dir()
+            for name in ("raw", "processed", "results", "exp")
+        },
+        "rsc_layout": {
+            name: (root / "rsc" / name).is_dir()
+            for name in ("preprocessing", "exp", "analyses")
+        },
         "git": git,
         "dvc": dvc,
         "project_settings": settings,

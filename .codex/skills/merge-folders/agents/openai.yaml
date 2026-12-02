@@ -1,0 +1,4 @@
+interface:
+  display_name: "Merge Folders"
+  short_description: "Merge an accepted handoff and verify the result"
+  default_prompt: "Use $merge-folders for this Nayoshi project."

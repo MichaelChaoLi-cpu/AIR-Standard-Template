@@ -4,7 +4,7 @@
 として提供します。Nayoshi は、プロジェクト構造、ソース履歴、データの版管理、
 リポジトリの健全性確認を、責務の明確なスキルに分離します。
 
-**v0.0.1 · Nayoshi**
+**v0.1.0 · Nayoshi**
 
 > 744番地に生まれた。
 
@@ -20,6 +20,13 @@
 | `manage-data-version` | 独立した `data/` と `etc/` 単位の DVC を初期化・操作する |
 | `manage-git-version` | DVC payload を Git に混在させず、commit、branch、release、tag、同期を管理する |
 | `inspect-repo` | 構造、所有境界、ignore、Git、DVC、任意の Python 状態を完全な読み取り専用で監査する |
+| `manage-project-registry` | フォルダー ID と導入済みバージョンを登録する |
+| `manage-stage-control` | 指定した引き継ぎの進捗を確認する |
+| `manage-project-structure` | 標準構造と必要なデータディレクトリを作成する |
+| `setup-environment` | uv でプロジェクトの Python 環境を構築・再現する |
+| `prepare-handoff` | 引き渡し用の YAML を作成する |
+| `accept-handoff` | YAML を確認し、合格した場合に受け入れ JSON を記録する |
+| `merge-folders` | 承認済みファイルを統合し、ログを記録する |
 
 スキルは両方の Agent ディレクトリにインストールされます。
 
@@ -39,32 +46,31 @@
 npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/latest --target .
 ```
 
-バージョン `0.0.1` を指定してインストールします。
+バージョン `0.1.0` を指定してインストールします。
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.0.1 --target .
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target .
 ```
 
 正常に完了すると、最後に次の二行が表示されます。
 
 ```text
-Installed version: 0.0.1
+Installed version: 0.1.0
 生在744番地。
 ```
 
 インストーラーは次を行います。
 
-- 4 個の同梱スキルを Codex と Claude の両方へインストールする。
+- 同梱スキルを Codex と Claude の両方へインストールする。
 - Nayoshi が所有しない名前のスキルをすべて保持する。
 - 正確なバージョンとスキル一覧を `.codex/nayoshi-install.json` に記録する。
 - `.codex/skills/` と `.claude/skills/` を対象の `.gitignore` に追記・統合する。
 - stage、commit、push、Git/DVC の初期化、プロジェクト構造の作成は行わない。
 
-Nayoshi スキルがすでに存在する場合は、ローカル変更を確認してから、4 個のスキル
-だけを明示的に置き換えます。
+Nayoshi スキルがすでに存在する場合は、ローカル変更を確認してから同梱スキルを置き換えます。
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.0.1 \
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 \
   --target . --force
 ```
 
@@ -74,34 +80,77 @@ npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.0.1 \
 initialize-project
 ```
 
-## プロジェクト標準
+## フォルダーの引き継ぎ
 
-`initialize-project` は次の構造を作成します。
+各作業フォルダーには、英字を 1 文字以上含む 4〜8 文字の英数字 ID を登録します。
+ID は `docs/nayoshi-project.json` に保存されます。
 
-```text
-project/
-├── docs/                  # 英語の作業文書。Git で管理
-├── data/                  # DVC payload。Git では data.dvc で表現
-├── rsc/                   # ソースと再利用可能なリソース。Git で管理
-├── etc/                   # DVC payload。Git では etc.dvc で表現
-│   └── project-settings.json
-├── .codex/
-│   ├── nayoshi-install.json
-│   └── skills/            # Git の対象外
-└── .claude/
-    └── skills/            # Git の対象外
+1. `TG01xT` で `prepare-handoff` を実行し、引き渡すファイルを選びます。
+   `docs/handoffs/outgoing/<handoff>.yaml` が作成されます。
+2. `TG01` で `accept-handoff` を実行し、`TG01xT` の絶対パスと引き継ぎ名を指定します。
+   確認に合格した場合のみ、`docs/handoffs/incoming/<handoff>.json` が作成されます。
+3. `TG01` で `merge-folders` を実行します。承認したファイルをコピーし、同一内容の
+   ファイルはスキップします。検証後に `docs/handoffs/merged/TG01xT-TG01-YYYYMMDD.md`
+   を作成します。
+
+データファイルごとに、用途を英語で短く記し、行数と列数などで内容量を示します。
+ツールが実際のバイト数を計算し、用途、内容量、バイト数を受け入れ記録に保存します。
+
+同じパスに異なる内容がある場合や、受け入れ後に内容が変わった場合は再確認します。
+個別の進捗は `manage-stage-control` で確認できます。YAML の処理には `uv` を使います。
+元のフォルダーと履歴は保持されます。
+
+### 2 つのフォルダーで引き継ぎを試す
+
+新しいテスト用の作業場所で 2 つのフォルダーを作り、同じバージョンを導入します。
+
+```bash
+mkdir TG01xT TG01
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target ./TG01xT
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target ./TG01
 ```
 
-所有ルールは意図的に単純です。
+Codex または Claude で各フォルダーを開き、`initialize-project` を実行します。
+フォルダー名を ID に使い、データ中心の構成を選びます。Git と DVC は省略できます。
+`TG01xT/data/processed/` に小さな CSV を置き、上記の 3 ステップを実行します。
+受け入れ側から元フォルダーの絶対パスにアクセスできる必要があります。受け入れが
+成功すると JSON が作成され、統合が完了すると日付付きのログが作成されます。
 
-| 管理主体 | パス |
-|---|---|
-| Git | `docs/`、`rsc/`、ルートのメタデータ、`data.dvc`、`etc.dvc`、DVC 設定 |
-| DVC | `data/` と `etc/` の内容。それぞれ独立した単位として管理 |
-| ローカルのみ | `.codex/skills/`、`.claude/skills/`、`.venv/`、`.env`、キャッシュ |
+## プロジェクト標準
 
-DVC は秘密情報管理ツールではありません。認証情報、token、秘密鍵を `data/`、
-`etc/`、Git、DVC メタデータへ保存してはいけません。
+基本構成は 4 つのディレクトリです。データ中心のプロジェクトを初期化すると、下図の
+`data/` と `rsc/` のサブディレクトリが作成されます。引き継ぎ記録は各手順で生成されます。
+
+```text
+TG01/
+├── docs/                  # 英語の作業文書
+│   ├── nayoshi-project.json
+│   └── handoffs/
+│       ├── outgoing/      # *.yaml
+│       ├── incoming/      # *.json
+│       └── merged/        # TG01xT-TG01-YYYYMMDD.md
+├── data/                  # データセットと成果物
+│   ├── raw/
+│   ├── processed/
+│   ├── exp/       # 実験の中間成果物と実行記録
+│   └── results/
+├── rsc/                   # ソースコードと再利用可能なリソース
+│   ├── preprocessing/ # データ前処理用スクリプト
+│   ├── exp/           # 実験用スクリプト
+│   └── analyses/      # 分析と成果物作成用スクリプト
+├── etc/                   # プロジェクト設定と言語設定
+│   └── project-settings.json
+├── .codex/skills/
+└── .claude/skills/
+```
+
+Git と DVC は個別に選択できます。どちらも有効にしていない通常のフォルダーでも、同じ手順で引き継げます。
+
+- Git · `docs/`、`rsc/`、共有メタデータを管理します。データと設定の内容は既定でローカルに保持します。
+- DVC · `data/` と `etc/` を個別に管理します。単独使用時は `data.dvc` と `etc.dvc` をプロジェクトフォルダーに保持します。
+- Git + DVC · DVC のポインターと共有設定も Git で管理します。
+
+スキルディレクトリ、`.venv/`、`.env`、キャッシュはローカルに保持します。認証情報と秘密鍵は承認済みのシークレットストアに保存します。
 
 ## 永続化される言語ポリシー
 
@@ -113,7 +162,7 @@ You may communicate with me in any language. All project working documents will 
 English so the repository remains consistent for the team.
 ```
 
-回答は可能な場合に標準言語タグへ正規化され、DVC 管理の
+回答は可能な場合に標準言語タグへ正規化され、ローカルの
 `etc/project-settings.json` に保存されます。
 
 ```json
@@ -160,7 +209,7 @@ nayoshi --version
 |---|---|
 | `--target <directory>` | 既存のプロジェクトルート。既定値は現在のディレクトリ |
 | `--source <checkout>` | 開発・テスト用のローカル Nayoshi checkout |
-| `--force` | 4 個の Nayoshi スキルディレクトリだけを置き換える |
+| `--force` | Nayoshi の同梱スキルディレクトリだけを置き換える |
 | `--help` | ヘルプを表示する |
 | `--version` | インストーラーのバージョンを表示する |
 
@@ -181,6 +230,7 @@ node bin/nayoshi.mjs --source . --target ../my-project
 
 ```bash
 npm test
+npm run test:handoff
 npm run pack:check
 ```
 
@@ -194,6 +244,6 @@ Nayoshi は `MAJOR.MINOR.PATCH` を使用します。
 | `MINOR` | スキルを追加・削除した場合、または後方互換の機能を追加した場合 |
 | `PATCH` | 既存スキル、文書、インストーラーの動作を修正した場合 |
 
-現在のリリース：`0.0.1`。
+現在のリリースは `0.1.0` です。
 
 > 744番地に生まれた。

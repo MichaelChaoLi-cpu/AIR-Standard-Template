@@ -14,8 +14,8 @@ the user's conversation language, while keeping any proposed repository document
 content in English.
 
 Before reporting, read `etc/project-settings.json` when available. Use its
-`communication.language` for the report and verify that `documentation.language` is `en`. Reading
-this one DVC-owned file is part of the audit; never print unrelated `etc/` contents.
+`communication.language` for the report and verify that `documentation.language` is `en`.
+Limit settings inspection to this file.
 
 Run the bundled inspector first:
 
@@ -70,30 +70,34 @@ Check that `etc/project-settings.json` is valid JSON with `schema_version`, a no
 `communication.language`, and `documentation.language` set to `en`. A missing or invalid setting
 means the conversation preference is not reproducible.
 
+Report the registered folder ID and the available `data/` and `rsc/` subdirectories.
+Treat the data-heavy subdirectories as optional for general projects. Use
+[manage-stage-control](../manage-stage-control/SKILL.md) to validate the records for a
+particular handoff.
+
 ### Ownership and ignores
 
-Verify:
+Apply version-control checks only to tools configured in the target folder. A valid plain
+working folder can pass. Verify:
 
-- `docs/` and `rsc/` are eligible for direct Git tracking and are not DVC units;
-- `data/` and `etc/` are separate DVC units represented by `data.dvc` and `etc.dvc`;
-- Git tracks DVC metadata but not payload content under `data/` or `etc/`;
-- `.codex/skills/`, `.claude/skills/`, `.venv/`, `.env`, and common caches are ignored;
-- ignored local files are not already tracked by Git;
+- when Git is enabled, `docs/` and `rsc/` are eligible for direct tracking;
+- when DVC is enabled, its data and configuration pointers represent separate units;
+- when both are enabled, Git tracks the shared DVC metadata and excludes DVC-owned payloads;
+- when Git is enabled, local skill files, environments, and caches are ignored and untracked;
 - DVC or Git does not expose obvious credentials, private keys, or environment files.
 
 When checking suspected secrets, report only the path and reason for concern, never the value.
 
 ### Git
 
-Report whether the target is a Git repository, current branch, upstream, remotes, staged/unstaged/
-untracked state, and ownership violations. Missing remotes are informational unless collaboration
-or release synchronization is expected.
+Report whether the target itself uses Git. For a configured working tree, report branch, upstream,
+remotes, staged/unstaged/untracked state, and ownership violations. Missing remotes are
+informational unless a synchronization workflow is expected.
 
 ### DVC
 
-Report DVC availability, `.dvc/` initialization, configured/default remote, `dvc status`, presence
-of `data.dvc` and `etc.dvc`, and any directly Git-tracked payload. A missing DVC remote is a warning
-for team reproducibility, but do not assume remote credentials should be committed.
+Report whether the target uses DVC. For configured DVC, inspect local initialization, available
+pointers, status, and remote names. An initialized local-only DVC project may have no remote.
 
 ### Optional Python environment
 

@@ -17,14 +17,21 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-const CLI_VERSION = "0.0.1";
+const CLI_VERSION = "0.1.0";
 const PACKAGE_NAME = "nayoshi";
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const NAYOSHI_SKILLS = [
+  "accept-handoff",
   "initialize-project",
   "inspect-repo",
   "manage-data-version",
   "manage-git-version",
+  "manage-project-registry",
+  "manage-project-structure",
+  "manage-stage-control",
+  "merge-folders",
+  "prepare-handoff",
+  "setup-environment",
 ];
 const SKILL_TARGETS = [
   { label: "Codex", parts: [".codex", "skills"] },
