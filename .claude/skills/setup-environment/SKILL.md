@@ -20,7 +20,7 @@ uv sync --python 3.12
 Skip `uv init` when `pyproject.toml` exists. Adjust the example to an explicitly
 selected compatible version. If reproducing an existing lockfile, run
 `uv sync --locked` with the recorded Python version. Verify with
-`uv run --no-sync python --version`. Track the Python pin, project metadata, and
-lockfile in Git and keep the created `.venv/` local. Use `uv add` or `uv remove`
-for requested dependency changes. Skip environment setup for projects without
-Python work.
+`uv run --no-sync python --version`. Keep the created `.venv/` local. When the
+project uses Git, track the Python pin, project metadata, and lockfile. Use
+`uv add` or `uv remove` for requested dependency changes. Skip environment setup
+for projects without Python work.

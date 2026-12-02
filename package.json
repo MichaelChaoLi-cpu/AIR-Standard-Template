@@ -1,6 +1,6 @@
 {
   "name": "nayoshi",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Install Nayoshi general-project skills for Codex and Claude.",
   "private": true,
   "type": "module",
@@ -12,6 +12,7 @@
   },
   "files": [
     "bin/",
+    "templates/project/",
     ".codex/skills/",
     ".claude/skills/",
     "README.md",

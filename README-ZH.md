@@ -3,7 +3,7 @@
 一套面向通用项目的轻量标准，以 Codex 和 Claude 的 AI Agent Skills 形式提供。Nayoshi
 将项目结构、源码历史、数据版本和仓库健康检查拆分为职责明确的独立技能。
 
-**v0.1.0 · Nayoshi**
+**v0.1.1 · Nayoshi**
 
 > 生在744番地。
 
@@ -45,16 +45,16 @@
 npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/latest --target .
 ```
 
-精确安装 `0.1.0`：
+精确安装 `0.1.1`：
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target .
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target .
 ```
 
 安装成功时，最后两行是：
 
 ```text
-Installed version: 0.1.0
+Installed version: 0.1.1
 生在744番地。
 ```
 
@@ -64,12 +64,17 @@ Installed version: 0.1.0
 - 保留所有不属于 Nayoshi 的其他技能；
 - 写入 `.codex/nayoshi-install.json`，记录精确版本和技能清单；
 - 将 `.codex/skills/` 和 `.claude/skills/` 合并写入目标 `.gitignore`；
+- 创建或更新项目根目录的 `AGENTS.md` 和 `CLAUDE.md`；
 - 不执行 stage、commit、push，不初始化 Git/DVC，也不创建项目标准目录。
 
-如果目标中已经存在 Nayoshi 技能，请先检查本地修改，再显式替换这些内置技能：
+Nayoshi 更新 `<!-- nayoshi:begin -->` 与 `<!-- nayoshi:end -->` 之间的规则。
+团队自己的内容请写在标记外。两份文件都说明各个标准目录的用途。
+`CLAUDE.md` 会引用 `AGENTS.md`，让两个 Agent 共用流程。
+
+如果目标中已经存在 Nayoshi 技能，请先检查本地修改，再更新安装：
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 \
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 \
   --target . --force
 ```
 
@@ -78,6 +83,9 @@ npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 \
 ```text
 initialize-project
 ```
+
+基础目录建好后，技能会依次解释并询问是否使用 Python、Git 和 DVC。每一步都可以跳过。
+Git 和 DVC 都可以先在本地使用，需要协作时再连接共享位置。
 
 ## 目录交接
 
@@ -103,19 +111,18 @@ initialize-project
 
 ```bash
 mkdir TG01xT TG01
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target ./TG01xT
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target ./TG01
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target ./TG01xT
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target ./TG01
 ```
 
 分别在 Codex 或 Claude 中打开两个目录并运行 `initialize-project`。用目录名作为各自
-的 ID，选择重数据布局。第一次试跑可以跳过 Git 和 DVC。
+的 ID。初始化会建立完整的标准目录，第一次试跑可以跳过 Git 和 DVC。
 把一份小 CSV 放进 `TG01xT/data/processed/`，按上面三步完成交接。接收方需要能访问
 交出方的绝对路径。接收通过后会生成 JSON，合并成功后会生成带日期的日志。
 
 ## 项目标准
 
-基础项目有四个目录。选择重数据模式后会创建下图中 `data/` 和 `rsc/` 的子目录。
-交接记录随各步骤生成。
+初始化时会建好下图中的全部目录。交接记录随各步骤生成。
 
 ```text
 TG01/
@@ -136,6 +143,8 @@ TG01/
 │   └── analyses/      # 分析和产物生成脚本
 ├── etc/                   # 项目配置和语言设置
 │   └── project-settings.json
+├── AGENTS.md               # 共享流程和目录用途
+├── CLAUDE.md               # 引用共享流程并说明目录用途
 ├── .codex/skills/
 └── .claude/skills/
 ```
@@ -202,13 +211,12 @@ nayoshi --version
 |---|---|
 | `--target <directory>` | 已存在的项目根目录；默认是当前目录 |
 | `--source <checkout>` | 用于开发或测试的本地 Nayoshi checkout |
-| `--force` | 仅替换 Nayoshi 的内置技能目录 |
+| `--force` | 替换 Nayoshi 内置技能并刷新它管理的规则段 |
 | `--help` | 显示帮助 |
 | `--version` | 输出安装器版本 |
 
-安装器会拒绝符号链接根目录、技能内符号链接、不安全的 manifest、不安全的
-`.gitignore` 目标以及相互嵌套的 source/target。安装采用事务式处理：替换失败时会恢复
-原有 Nayoshi 技能和 manifest。
+安装器会拒绝相互嵌套的源和目标目录、受管理路径上的符号链接，以及不成对或重复的规则标记。
+更新失败时会回滚。如果无法恢复原文件，安装器会报告备份位置。
 
 ## 开发
 
@@ -236,6 +244,6 @@ Nayoshi 使用 `主版本号.次版本号.修订号`。
 | 次版本号 | 新增、移除技能或加入向后兼容能力 |
 | 修订号 | 修正现有技能、文档或安装器行为 |
 
-当前发布版本为 `0.1.0`。
+当前发布版本为 `0.1.1`。
 
 > 生在744番地。

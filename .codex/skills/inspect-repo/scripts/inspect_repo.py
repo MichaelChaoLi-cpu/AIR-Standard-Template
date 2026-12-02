@@ -17,6 +17,9 @@ from project_registry import read_registry
 
 
 STANDARD_DIRS = ("docs", "data", "rsc", "etc")
+LAYOUT_PATH = (
+    Path(__file__).resolve().parents[2] / "initialize-project" / "references" / "project-layout.json"
+)
 LOCAL_PROBES = {
     ".codex/skills/": ".codex/skills/.air-standard-ignore-probe",
     ".claude/skills/": ".claude/skills/.air-standard-ignore-probe",
@@ -320,7 +323,8 @@ def main() -> None:
     if not root.is_dir():
         raise SystemExit(f"Target root must be an existing directory: {root}")
 
-    structure = {name: (root / name).is_dir() for name in STANDARD_DIRS}
+    directories = json.loads(LAYOUT_PATH.read_text(encoding="utf-8"))
+    structure = {name: (root / name).is_dir() for name in directories if not name.startswith(".")}
     dvc = inspect_dvc(root)
     git = inspect_git(root, {unit for unit in ("data", "etc") if dvc[f"{unit}_pointer"]})
     python = inspect_python(root)
@@ -336,15 +340,19 @@ def main() -> None:
     report = {
         "overall": overall,
         "root": str(root),
-        "structure": structure,
+        "structure": {name: structure[name] for name in STANDARD_DIRS},
         "identity": identity,
         "data_layout": {
-            name: (root / "data" / name).is_dir()
-            for name in ("raw", "processed", "results", "exp")
+            name.removeprefix("data/"): exists
+            for name, exists in structure.items() if name.startswith("data/")
         },
         "rsc_layout": {
-            name: (root / "rsc" / name).is_dir()
-            for name in ("preprocessing", "exp", "analyses")
+            name.removeprefix("rsc/"): exists
+            for name, exists in structure.items() if name.startswith("rsc/")
+        },
+        "handoff_layout": {
+            name.removeprefix("docs/"): exists
+            for name, exists in structure.items() if name.startswith("docs/")
         },
         "git": git,
         "dvc": dvc,

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import {
+  chmodSync,
   cpSync,
   existsSync,
   lstatSync,
@@ -11,13 +12,14 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  rmdirSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-const CLI_VERSION = "0.1.0";
+const CLI_VERSION = "0.1.1";
 const PACKAGE_NAME = "nayoshi";
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const NAYOSHI_SKILLS = [
@@ -38,6 +40,10 @@ const SKILL_TARGETS = [
   { label: "Claude", parts: [".claude", "skills"] },
 ];
 const GITIGNORE_PATTERNS = [".codex/skills/", ".claude/skills/"];
+const RULE_FILES = ["AGENTS.md", "CLAUDE.md"];
+const RULE_BEGIN = "<!-- nayoshi:begin -->";
+const RULE_END = "<!-- nayoshi:end -->";
+const FOLDER_GUIDE = "{{NAYOSHI_FOLDER_GUIDE}}";
 
 class CliError extends Error {}
 
@@ -53,7 +59,7 @@ Usage:
 Options:
   --source <checkout>  Existing local Nayoshi checkout; intended for development/tests.
   --target <directory> Existing project root. Defaults to the current directory.
-  --force              Replace only existing Nayoshi skills; preserve all other skills.
+  --force              Replace existing Nayoshi skills and refresh their project rules.
   --help               Show this help.
   --version            Show the installed Nayoshi package version.
 
@@ -207,7 +213,7 @@ function ensureDestination(targetRoot, parts) {
   let current = targetRoot;
   for (const part of parts) {
     current = join(current, part);
-    if (existsSync(current) && lstatSync(current).isSymbolicLink()) {
+    if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) {
       fail(`refusing to install through symlink: ${current}`);
     }
     mkdirSync(current, { recursive: true });
@@ -215,15 +221,30 @@ function ensureDestination(targetRoot, parts) {
   return current;
 }
 
-function prepareGitignore(targetRoot) {
-  const path = join(targetRoot, ".gitignore");
-  if (existsSync(path)) {
-    const stat = lstatSync(path);
-    if (stat.isSymbolicLink() || !stat.isFile()) {
-      fail(`refusing to replace unsafe .gitignore: ${path}`);
-    }
+function readTextFile(path, label) {
+  const stat = lstatSync(path, { throwIfNoEntry: false });
+  if (stat && !stat.isFile()) {
+    fail(`refusing to use unsafe ${label}: ${path}`);
   }
-  const original = existsSync(path) ? readFileSync(path, "utf8") : "";
+  if (!stat) {
+    return { path, label, original: null };
+  }
+  const bytes = readFileSync(path);
+  const original = bytes.toString("utf8");
+  if (!Buffer.from(original, "utf8").equals(bytes)) {
+    fail(`${label} is not valid UTF-8: ${path}`);
+  }
+  return { path, label, original, mode: stat.mode & 0o777 };
+}
+
+function textUpdate(file, content) {
+  const status = file.original === content ? "unchanged" : file.original === null ? "created" : "updated";
+  return { ...file, content, status };
+}
+
+function prepareGitignore(targetRoot) {
+  const file = readTextFile(join(targetRoot, ".gitignore"), ".gitignore");
+  const original = file.original ?? "";
   const lines = new Set(original.split(/\r?\n/).map((line) => line.trim()).filter(Boolean));
   const coverage = {
     ".codex/skills/": [".codex/skills/", "/.codex/skills/", ".codex/", "/.codex/"],
@@ -233,20 +254,95 @@ function prepareGitignore(targetRoot) {
     (pattern) => !coverage[pattern].some((candidate) => lines.has(candidate)),
   );
   if (missing.length === 0) {
-    return { changed: false, original, path, rendered: original, status: "unchanged" };
+    return textUpdate(file, original);
   }
   const separator = original && !original.endsWith("\n") ? "\n" : "";
   const heading = original.trim() ? "\n# Nayoshi local agent skills\n" : "# Nayoshi local agent skills\n";
-  return {
-    changed: true,
-    original,
-    path,
-    rendered: `${original}${separator}${heading}${missing.join("\n")}\n`,
-    status: "updated",
-  };
+  return textUpdate(file, `${original}${separator}${heading}${missing.join("\n")}\n`);
 }
 
-function installSkills(sources, targetRoot, force, sourceVersion, gitignore) {
+function renderFolderGuide(sourceRoot) {
+  const path = join(
+    sourceRoot, ".codex", "skills", "initialize-project", "references", "project-layout.json",
+  );
+  const file = readTextFile(path, "project layout");
+  const layout = JSON.parse(file.original ?? "null");
+  if (!layout || typeof layout !== "object" || Array.isArray(layout)) {
+    fail("selected source lacks a valid project layout");
+  }
+  const folders = Object.entries(layout);
+  if (!folders.length || folders.some(([name, purpose]) =>
+    !/^(?:\.?[a-z][a-z0-9-]*\/)*\.?[a-z][a-z0-9-]*$/.test(name)
+    || typeof purpose !== "string" || !purpose.trim() || /[|\r\n]/.test(purpose)
+  )) {
+    fail("selected source has an invalid folder name or purpose");
+  }
+  return [
+    "| Folder | What goes here |",
+    "|---|---|",
+    ...folders.map(([name, purpose]) => `| \`${name}/\` | ${purpose} |`),
+  ].join("\n");
+}
+
+function prepareAgentRules(sourceRoot, targetRoot, name, folderGuide) {
+  const template = readTextFile(join(sourceRoot, "templates", "project", name), `${name} template`);
+  let body = template.original?.trimEnd();
+  if (!body || body.split(FOLDER_GUIDE).length !== 2 || body.includes(RULE_BEGIN) || body.includes(RULE_END)) {
+    fail(`missing or invalid ${name} template in the selected source`);
+  }
+  body = body.replace(FOLDER_GUIDE, () => folderGuide);
+  const file = readTextFile(join(targetRoot, name), name);
+  const original = file.original ?? "";
+  const begin = original.indexOf(RULE_BEGIN);
+  const end = original.indexOf(RULE_END);
+  const hasBlock = begin !== -1 || end !== -1;
+  let before = original;
+  let after = "";
+  const newline = original.includes("\r\n") ? "\r\n" : "\n";
+  if (hasBlock) {
+    before = original.slice(0, begin);
+    after = original.slice(end + RULE_END.length);
+    if (
+      begin === -1 || end < begin + RULE_BEGIN.length
+      || original.lastIndexOf(RULE_BEGIN) !== begin || original.lastIndexOf(RULE_END) !== end
+      || (before && !before.endsWith("\n"))
+      || !/^\r?\n/.test(original.slice(begin + RULE_BEGIN.length))
+      || !original.slice(0, end).endsWith("\n")
+      || (after && !/^\r?\n/.test(after))
+    ) {
+      fail(`${name} has malformed or duplicate Nayoshi markers`);
+    }
+  }
+  if (name === "CLAUDE.md" && hasAgentsImport(before + after)) {
+    body = body.replace(/^@AGENTS\.md\r?\n(?:\r?\n)?/, "");
+  }
+  const block = [RULE_BEGIN, body.replace(/\r?\n/g, newline), RULE_END].join(newline);
+  if (hasBlock) {
+    return textUpdate(file, before + block + after);
+  }
+  const gap = original ? (original.endsWith("\n") ? newline : newline.repeat(2)) : "";
+  return textUpdate(file, original + gap + block + newline);
+}
+
+function hasAgentsImport(content) {
+  let fence = null;
+  for (const line of content.split(/\r?\n/)) {
+    const delimiter = line.match(/^ {0,3}(\x60{3,}|~{3,})(.*)$/);
+    if (delimiter) {
+      const [, marker, rest] = delimiter;
+      if (!fence) {
+        fence = marker;
+      } else if (marker[0] === fence[0] && marker.length >= fence.length && !rest.trim()) {
+        fence = null;
+      }
+    } else if (!fence && /^ {0,3}@(?:\.\/)?AGENTS\.md[ \t]*$/.test(line)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function installSkills(sources, targetRoot, force, sourceVersion, updates) {
   const destinations = sources.map((source) => ({
     ...source,
     destination: ensureDestination(targetRoot, source.parts),
@@ -255,8 +351,9 @@ function installSkills(sources, targetRoot, force, sourceVersion, gitignore) {
   for (const target of destinations) {
     for (const name of NAYOSHI_SKILLS) {
       const destination = join(target.destination, name);
-      if (existsSync(destination)) {
-        if (lstatSync(destination).isSymbolicLink()) {
+      const stat = lstatSync(destination, { throwIfNoEntry: false });
+      if (stat) {
+        if (stat.isSymbolicLink()) {
           fail(`refusing to replace symlinked ${target.label} skill: ${name}`);
         }
         conflicts.push({ target, name });
@@ -268,41 +365,37 @@ function installSkills(sources, targetRoot, force, sourceVersion, gitignore) {
   }
 
   const manifestPath = join(targetRoot, ".codex", "nayoshi-install.json");
-  if (existsSync(manifestPath)) {
-    const stat = lstatSync(manifestPath);
-    if (stat.isSymbolicLink() || !stat.isFile()) {
-      fail(`refusing to replace unsafe installer manifest: ${manifestPath}`);
-    }
-  }
+  const manifestPayload = {
+    schema: "nayoshi-install/1",
+    package: PACKAGE_NAME,
+    version: sourceVersion,
+    releaseBranch: `version/${sourceVersion}`,
+    latestBranch: "version/latest",
+    skills: [...NAYOSHI_SKILLS],
+    targets: SKILL_TARGETS.map((target) => target.label.toLowerCase()),
+    message: "生在744番地。",
+  };
+  const manifest = textUpdate(
+    readTextFile(manifestPath, "installer manifest"),
+    `${JSON.stringify(manifestPayload, null, 2)}\n`,
+  );
+  const files = [manifest, ...updates].filter((file) => file.status !== "unchanged");
 
   const transactionRoot = mkdtempSync(join(targetRoot, ".nayoshi-install-"));
   const incomingRoot = join(transactionRoot, "incoming");
   const backupRoot = join(transactionRoot, "backup");
-  const incomingManifest = join(transactionRoot, "nayoshi-install.json");
-  const manifestBackup = join(backupRoot, "nayoshi-install.json");
-  const incomingGitignore = join(transactionRoot, "gitignore");
-  const gitignoreBackup = join(backupRoot, "gitignore");
   const installed = [];
   const backedUp = [];
-  let manifestInstalled = false;
-  let manifestBackedUp = false;
-  let gitignoreInstalled = false;
-  let gitignoreBackedUp = false;
+  let keepBackup = false;
 
   try {
-    const manifestPayload = {
-      schema: "nayoshi-install/1",
-      package: PACKAGE_NAME,
-      version: sourceVersion,
-      releaseBranch: `version/${sourceVersion}`,
-      latestBranch: "version/latest",
-      skills: [...NAYOSHI_SKILLS],
-      targets: SKILL_TARGETS.map((target) => target.label.toLowerCase()),
-      message: "生在744番地。",
-    };
-    writeFileSync(incomingManifest, `${JSON.stringify(manifestPayload, null, 2)}\n`, "utf8");
-    if (gitignore.changed) {
-      writeFileSync(incomingGitignore, gitignore.rendered, "utf8");
+    for (const [index, file] of files.entries()) {
+      file.incoming = join(transactionRoot, `file-${index}`);
+      file.backup = join(backupRoot, `file-${index}`);
+      writeFileSync(file.incoming, file.content, "utf8");
+      if (file.mode !== undefined) {
+        chmodSync(file.incoming, file.mode);
+      }
     }
 
     for (const [targetIndex, target] of destinations.entries()) {
@@ -332,50 +425,55 @@ function installSkills(sources, targetRoot, force, sourceVersion, gitignore) {
       }
     }
 
-    if (existsSync(manifestPath)) {
-      mkdirSync(dirname(manifestBackup), { recursive: true });
-      renameSync(manifestPath, manifestBackup);
-      manifestBackedUp = true;
-    }
-    renameSync(incomingManifest, manifestPath);
-    manifestInstalled = true;
-
-    if (gitignore.changed) {
-      if (existsSync(gitignore.path)) {
-        mkdirSync(dirname(gitignoreBackup), { recursive: true });
-        renameSync(gitignore.path, gitignoreBackup);
-        gitignoreBackedUp = true;
+    for (const file of files) {
+      if (readTextFile(file.path, file.label).original !== file.original) {
+        fail(`${file.label} changed during installation: ${file.path}`);
       }
-      renameSync(incomingGitignore, gitignore.path);
-      gitignoreInstalled = true;
+      if (file.original !== null) {
+        mkdirSync(backupRoot, { recursive: true });
+        renameSync(file.path, file.backup);
+        file.backedUp = true;
+      }
+      renameSync(file.incoming, file.path);
+      file.installed = true;
     }
   } catch (error) {
-    if (gitignoreInstalled) {
-      rmSync(gitignore.path, { force: true });
-    }
-    if (gitignoreBackedUp && existsSync(gitignoreBackup)) {
-      renameSync(gitignoreBackup, gitignore.path);
-    }
-    if (manifestInstalled) {
-      rmSync(manifestPath, { force: true });
-    }
-    if (manifestBackedUp && existsSync(manifestBackup)) {
-      renameSync(manifestBackup, manifestPath);
-    }
-    for (const item of installed.reverse()) {
-      rmSync(join(item.target.destination, item.name), { force: true, recursive: true });
-    }
-    for (const item of backedUp.reverse()) {
-      if (existsSync(item.backup)) {
+    try {
+      for (const file of files.reverse()) {
+        if (file.installed) rmSync(file.path, { force: true });
+        if (file.backedUp) renameSync(file.backup, file.path);
+      }
+      for (const item of installed.reverse()) {
+        rmSync(join(item.target.destination, item.name), { force: true, recursive: true });
+      }
+      for (const item of backedUp.reverse()) {
         renameSync(item.backup, join(item.target.destination, item.name));
       }
+    } catch (rollbackError) {
+      keepBackup = true;
+      fail(`could not restore the installation; backups retained at ${transactionRoot}: ${rollbackError.message}`);
     }
     throw error;
   } finally {
-    rmSync(transactionRoot, { force: true, recursive: true });
+    if (!keepBackup) rmSync(transactionRoot, { force: true, recursive: true });
   }
 
   return { manifest: manifestPath, replaced: conflicts.length };
+}
+
+function withInstallLock(targetRoot, install) {
+  const lock = join(targetRoot, ".nayoshi-install.lock");
+  try {
+    mkdirSync(lock);
+  } catch (error) {
+    if (error.code === "EEXIST") fail(`another installer holds the lock: ${lock}`);
+    throw error;
+  }
+  try {
+    return install();
+  } finally {
+    rmdirSync(lock);
+  }
 }
 
 function main() {
@@ -385,14 +483,14 @@ function main() {
   assertDistinctRoots(sourceRoot, targetRoot);
   const sourceVersion = readSourceVersion(sourceRoot);
   const sources = discoverSkills(sourceRoot);
-  const gitignore = prepareGitignore(targetRoot);
-  const installation = installSkills(
-    sources,
-    targetRoot,
-    options.force,
-    sourceVersion,
-    gitignore,
-  );
+  const folderGuide = renderFolderGuide(sourceRoot);
+  const { installation, gitignore, rules } = withInstallLock(targetRoot, () => {
+    const gitignore = prepareGitignore(targetRoot);
+    const rules = RULE_FILES.map((name) => prepareAgentRules(sourceRoot, targetRoot, name, folderGuide));
+    const updates = [gitignore, ...rules];
+    const installation = installSkills(sources, targetRoot, options.force, sourceVersion, updates);
+    return { installation, gitignore, rules };
+  });
 
   console.log("Nayoshi Codex and Claude skills installed.");
   console.log(
@@ -403,6 +501,9 @@ function main() {
   console.log(`Replaced:  ${installation.replaced}`);
   console.log(`Manifest:  ${installation.manifest}`);
   console.log(`Git ignore: ${gitignore.status} (${gitignore.path})`);
+  for (const rule of rules) {
+    console.log(`${rule.label}: ${rule.status}`);
+  }
   console.log(`Installed version: ${sourceVersion}`);
   console.log("生在744番地。");
 }

@@ -4,7 +4,7 @@ A compact, general-purpose project standard delivered as AI agent skills for Cod
 Nayoshi keeps project structure, source history, data versions, and repository health checks
 separate and explicit.
 
-**v0.1.0 · Nayoshi**
+**v0.1.1 · Nayoshi**
 
 > Born at No. 744.
 
@@ -46,16 +46,16 @@ From an existing target project directory, install the latest Nayoshi release:
 npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/latest --target .
 ```
 
-Install version `0.1.0` exactly:
+Install version `0.1.1` exactly:
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target .
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target .
 ```
 
 A successful installation ends with:
 
 ```text
-Installed version: 0.1.0
+Installed version: 0.1.1
 生在744番地。
 ```
 
@@ -65,12 +65,17 @@ The installer:
 - preserves all skills whose names are not owned by Nayoshi;
 - writes `.codex/nayoshi-install.json` with the exact installed version and inventory;
 - merges `.codex/skills/` and `.claude/skills/` into the target `.gitignore`;
+- creates or updates project-level `AGENTS.md` and `CLAUDE.md`;
 - never stages, commits, pushes, initializes Git/DVC, or creates the project structure.
 
-If Nayoshi skills already exist, review local changes and replace the bundled skill directories:
+Nayoshi updates its rules between `<!-- nayoshi:begin -->` and
+`<!-- nayoshi:end -->`. Keep team rules outside those markers. Both files describe
+the purpose of each standard folder. `CLAUDE.md` imports `AGENTS.md` for the shared workflow.
+
+If Nayoshi skills already exist, review local changes and refresh the installation:
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 \
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 \
   --target . --force
 ```
 
@@ -79,6 +84,10 @@ Then invoke the first skill in Codex or Claude:
 ```text
 initialize-project
 ```
+
+After setting up the folder, the skill explains Python, Git, and DVC one at a time.
+You can skip any of them. Git and DVC can start locally and connect to shared
+storage later.
 
 ## Folder Handoffs
 
@@ -106,20 +115,20 @@ In a fresh test workspace, create both folders and install the same release in e
 
 ```bash
 mkdir TG01xT TG01
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target ./TG01xT
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target ./TG01
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target ./TG01xT
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target ./TG01
 ```
 
 Open each folder in Codex or Claude and invoke `initialize-project`. Use the directory
-names as their folder IDs and select the data-heavy layout. Git and DVC can stay disabled.
+names as their folder IDs. Initialization creates the full standard layout. Git and DVC can stay disabled.
 Put a small CSV in `TG01xT/data/processed/`, then follow the three steps above. The
 recipient must have access to the sender’s absolute path. Successful acceptance creates
 the JSON, and a successful merge creates the dated log.
 
 ## Project Standard
 
-A basic project uses four directories. Data-heavy initialization creates the subdirectories
-shown under `data/` and `rsc/`. Handoff records appear as each handoff step runs.
+Initialization creates the directories shown below for every project. The handoff records
+appear as each step runs.
 
 ```text
 TG01/
@@ -140,6 +149,8 @@ TG01/
 │   └── analyses/      # Analysis and output generation scripts
 ├── etc/                   # Configuration and language settings
 │   └── project-settings.json
+├── AGENTS.md               # Shared workflow and folder purposes
+├── CLAUDE.md               # Shared workflow import and folder purposes
 ├── .codex/skills/
 └── .claude/skills/
 ```
@@ -207,13 +218,13 @@ nayoshi --version
 |---|---|
 | `--target <directory>` | Existing project root; defaults to the current directory |
 | `--source <checkout>` | Existing local Nayoshi checkout for development or testing |
-| `--force` | Replace only the bundled Nayoshi skill directories |
+| `--force` | Replace Nayoshi's bundled skills and refresh its managed rules |
 | `--help` | Show command help |
 | `--version` | Print the installer version |
 
-The installer rejects symlinked roots, symlinked skill content, unsafe manifests, unsafe
-`.gitignore` targets, and nested source/target paths. Installation is transactional: a failed
-replacement restores the previous Nayoshi skills and manifest.
+The installer rejects nested source and target paths, symlinks at managed paths, and
+malformed or duplicate rule markers. It rolls back failed updates and reports the backup
+location if it cannot restore the previous files.
 
 ## Development
 
@@ -241,6 +252,6 @@ Nayoshi uses `MAJOR.MINOR.PATCH` versioning.
 | `MINOR` | Skills or backward-compatible capabilities are added or removed |
 | `PATCH` | Existing skills, documentation, or installer behavior is corrected |
 
-The current release is `0.1.0`.
+The current release is `0.1.1`.
 
 > Born at No. 744.

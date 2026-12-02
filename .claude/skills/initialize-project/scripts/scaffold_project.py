@@ -8,16 +8,8 @@ import json
 from pathlib import Path
 
 
-DIRECTORIES = ("docs", "data", "rsc", "etc", ".codex/skills", ".claude/skills")
-DATA_LAYOUT_DIRECTORIES = (
-    "data/raw",
-    "data/processed",
-    "data/exp",
-    "data/results",
-    "rsc/preprocessing",
-    "rsc/exp",
-    "rsc/analyses",
-)
+LAYOUT_PATH = Path(__file__).resolve().parents[1] / "references" / "project-layout.json"
+DIRECTORIES = tuple(json.loads(LAYOUT_PATH.read_text(encoding="utf-8")))
 IGNORE_ENTRIES = (
     ".codex/skills/",
     ".claude/skills/",
@@ -56,7 +48,8 @@ def parse_args() -> argparse.Namespace:
         "--conversation-language",
         help="Persisted BCP 47 conversation language, for example en, zh-CN, or ja",
     )
-    parser.add_argument("--data-layout", action="store_true", help="Include the data-heavy layout")
+    # Keep accepting the historical flag now that the full layout is the default.
+    parser.add_argument("--data-layout", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--pretty", action="store_true", help="Pretty-print JSON")
     return parser.parse_args()
 
@@ -108,14 +101,14 @@ def read_settings(path: Path) -> dict[str, object]:
     return status
 
 
-def inspect(root: Path, data_layout: bool = False) -> dict[str, object]:
+def inspect(root: Path) -> dict[str, object]:
     ignore_path = root / ".gitignore"
     existing_ignore = normalized_existing_lines(ignore_path)
     return {
         "root": str(root),
         "root_exists": root.exists(),
         "missing_directories": [
-            name for name in layout(data_layout) if not (root / name).is_dir()
+            name for name in DIRECTORIES if not (root / name).is_dir()
         ],
         "missing_readmes": [name for name in READMES if not (root / name).exists()],
         "missing_ignore_entries": [entry for entry in IGNORE_ENTRIES if entry not in existing_ignore],
@@ -124,17 +117,11 @@ def inspect(root: Path, data_layout: bool = False) -> dict[str, object]:
     }
 
 
-def layout(data_layout: bool) -> tuple[str, ...]:
-    return DIRECTORIES + (DATA_LAYOUT_DIRECTORIES if data_layout else ())
-
-
-def apply_scaffold(
-    root: Path, conversation_language: str | None, data_layout: bool = False
-) -> dict[str, object]:
+def apply_scaffold(root: Path, conversation_language: str | None) -> dict[str, object]:
     if not root.exists() or not root.is_dir():
         raise SystemExit(f"Target root must be an existing directory: {root}")
 
-    directories = layout(data_layout)
+    directories = DIRECTORIES
     for name in directories + (*READMES, SETTINGS_PATH, ".gitignore"):
         path = root / name
         for candidate in (path, *path.parents):
@@ -223,7 +210,7 @@ def apply_scaffold(
         "root": str(root),
         "created": created,
         "preserved": preserved,
-        "postcheck": inspect(root, data_layout),
+        "postcheck": inspect(root),
         "not_performed": [
             "Git initialization or commit",
             "DVC initialization, add, or remote configuration",
@@ -236,8 +223,7 @@ def main() -> None:
     args = parse_args()
     root = Path(args.root).expanduser().resolve()
     result = (
-        apply_scaffold(root, args.conversation_language, args.data_layout)
-        if args.apply else inspect(root, args.data_layout)
+        apply_scaffold(root, args.conversation_language) if args.apply else inspect(root)
     )
     print(json.dumps(result, indent=2 if args.pretty else None, sort_keys=True))
 

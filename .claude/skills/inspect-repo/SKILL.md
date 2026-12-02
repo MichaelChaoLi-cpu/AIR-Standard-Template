@@ -70,8 +70,9 @@ Check that `etc/project-settings.json` is valid JSON with `schema_version`, a no
 `communication.language`, and `documentation.language` set to `en`. A missing or invalid setting
 means the conversation preference is not reproducible.
 
-Report the registered folder ID and the available `data/` and `rsc/` subdirectories.
-Treat the data-heavy subdirectories as optional for general projects. Use
+Report the registered folder ID and any missing subdirectories in the
+[standard directory guide](../initialize-project/references/project-layout.json).
+Use
 [manage-stage-control](../manage-stage-control/SKILL.md) to validate the records for a
 particular handoff.
 

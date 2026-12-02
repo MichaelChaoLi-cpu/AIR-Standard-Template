@@ -1,0 +1,21 @@
+{
+  "docs": "English project notes, decisions, and instructions.",
+  "docs/handoffs": "Records of work handed from one project folder to another.",
+  "docs/handoffs/outgoing": "YAML files that list what this folder is handing over.",
+  "docs/handoffs/incoming": "JSON records for handoffs this folder has accepted.",
+  "docs/handoffs/merged": "Dated logs showing what was merged into this folder.",
+  "data": "Project datasets and the outputs made from them.",
+  "data/raw": "Original inputs as received. Keep the originals unchanged.",
+  "data/processed": "Cleaned or transformed data ready to reuse.",
+  "data/exp": "Intermediate results and run records from experiments.",
+  "data/results": "Final datasets, figures, tables, and other outputs ready to deliver.",
+  "rsc": "Project code and reusable resources.",
+  "rsc/preprocessing": "Scripts that clean or transform input data.",
+  "rsc/exp": "Scripts and notebooks that run experiments.",
+  "rsc/analyses": "Scripts for analysis and for producing final results.",
+  "etc": "Project settings, including the saved conversation language. Keep secrets out of this folder.",
+  ".codex": "Codex project files and the Nayoshi installation record.",
+  ".codex/skills": "The locally installed Codex skills.",
+  ".claude": "Claude project files.",
+  ".claude/skills": "The locally installed Claude skills."
+}

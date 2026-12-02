@@ -79,29 +79,41 @@ class HandoffTests(unittest.TestCase):
         result = self.run_command([sys.executable, script, "--root", self.target])
         return json.loads(result.stdout)
 
-    def scaffold_target(self, *, data_layout=True):
+    def scaffold_target(self, *, legacy_flag=False):
         script = self.target / ".claude/skills/initialize-project/scripts/scaffold_project.py"
         result = self.run_command([
             sys.executable, script, "--root", self.target, "--apply",
-            "--conversation-language", "en", *(["--data-layout"] if data_layout else []),
+            "--conversation-language", "en", *(["--data-layout"] if legacy_flag else []),
         ])
         return json.loads(result.stdout)
 
-    def test_data_layout_adds_miliframe_data_and_script_directories(self):
-        self.scaffold_target(data_layout=False)
-        added = (
-            "data/raw", "data/exp", "data/results",
-            "rsc/preprocessing", "rsc/exp", "rsc/analyses",
-        )
-        for directory in added:
-            self.assertFalse((self.target / directory).exists(), directory)
-
+    def test_initialization_creates_and_documents_the_full_standard_layout(self):
         self.scaffold_target()
+        layout_file = self.target / ".claude/skills/initialize-project/references/project-layout.json"
+        layout = json.loads(layout_file.read_text(encoding="utf-8"))
+        agents = (self.target / "AGENTS.md").read_text(encoding="utf-8")
+        claude = (self.target / "CLAUDE.md").read_text(encoding="utf-8")
+        for directory, purpose in layout.items():
+            with self.subTest(directory=directory):
+                self.assertTrue((self.target / directory).is_dir())
+                table_row = f"| `{directory}/` | {purpose} |"
+                self.assertIn(table_row, agents)
+                self.assertIn(table_row, claude)
+
         report = self.inspect_target()
         self.assertEqual(report["data_layout"], dict.fromkeys(("raw", "processed", "exp", "results"), True))
         self.assertEqual(report["rsc_layout"], dict.fromkeys(("preprocessing", "exp", "analyses"), True))
+        self.assertEqual(report["handoff_layout"], dict.fromkeys(
+            ("handoffs", "handoffs/outgoing", "handoffs/incoming", "handoffs/merged"), True,
+        ))
         self.assertEqual((self.target / "data/processed/existing.csv").read_text(), "id\n2\n")
-        self.assertEqual(self.scaffold_target()["created"], [])
+        self.assertEqual(self.scaffold_target(legacy_flag=True)["created"], [])
+        self.assertFalse((self.target / ".venv").exists())
+
+        self.logs.rmdir()
+        incomplete = self.inspect_target()
+        self.assertEqual(incomplete["overall"], "warning")
+        self.assertFalse(incomplete["handoff_layout"]["handoffs/merged"])
 
     def test_plain_folder_and_git_only_both_pass_inspection(self):
         self.scaffold_target()
@@ -120,6 +132,7 @@ class HandoffTests(unittest.TestCase):
         self.assertFalse(git_only["dvc"]["configured"])
 
     def test_normal_merge(self):
+        self.scaffold_target()
         self.prepare()
         offer = yaml.safe_load(self.manifest.read_text())
         self.assertEqual(offer["schema"], "nayoshi-handoff/2")

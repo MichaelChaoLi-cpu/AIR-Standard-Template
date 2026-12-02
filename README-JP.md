@@ -4,7 +4,7 @@
 として提供します。Nayoshi は、プロジェクト構造、ソース履歴、データの版管理、
 リポジトリの健全性確認を、責務の明確なスキルに分離します。
 
-**v0.1.0 · Nayoshi**
+**v0.1.1 · Nayoshi**
 
 > 744番地に生まれた。
 
@@ -46,16 +46,16 @@
 npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/latest --target .
 ```
 
-バージョン `0.1.0` を指定してインストールします。
+バージョン `0.1.1` を指定してインストールします。
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target .
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target .
 ```
 
 正常に完了すると、最後に次の二行が表示されます。
 
 ```text
-Installed version: 0.1.0
+Installed version: 0.1.1
 生在744番地。
 ```
 
@@ -65,12 +65,17 @@ Installed version: 0.1.0
 - Nayoshi が所有しない名前のスキルをすべて保持する。
 - 正確なバージョンとスキル一覧を `.codex/nayoshi-install.json` に記録する。
 - `.codex/skills/` と `.claude/skills/` を対象の `.gitignore` に追記・統合する。
+- プロジェクト直下の `AGENTS.md` と `CLAUDE.md` を作成または更新する。
 - stage、commit、push、Git/DVC の初期化、プロジェクト構造の作成は行わない。
 
-Nayoshi スキルがすでに存在する場合は、ローカル変更を確認してから同梱スキルを置き換えます。
+Nayoshi は `<!-- nayoshi:begin -->` と `<!-- nayoshi:end -->` の間を更新します。
+チーム独自のルールはマーカーの外に記述してください。両方のファイルに各標準
+フォルダーの用途を記載します。`CLAUDE.md` は共通の手順を `AGENTS.md` から読み込みます。
+
+Nayoshi スキルがすでに存在する場合は、ローカル変更を確認してから更新します。
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 \
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 \
   --target . --force
 ```
 
@@ -79,6 +84,9 @@ npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 \
 ```text
 initialize-project
 ```
+
+フォルダー構成を作成した後、Python、Git、DVC を一つずつ説明し、使うかどうかを尋ねます。
+どの手順も省略できます。Git と DVC はローカルで始め、必要になった時点で共有先に接続できます。
 
 ## フォルダーの引き継ぎ
 
@@ -106,20 +114,20 @@ ID は `docs/nayoshi-project.json` に保存されます。
 
 ```bash
 mkdir TG01xT TG01
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target ./TG01xT
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.0 --target ./TG01
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target ./TG01xT
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target ./TG01
 ```
 
 Codex または Claude で各フォルダーを開き、`initialize-project` を実行します。
-フォルダー名を ID に使い、データ中心の構成を選びます。Git と DVC は省略できます。
+フォルダー名を ID に使います。初期化時に標準フォルダーがすべて作成されます。
+Git と DVC は省略できます。
 `TG01xT/data/processed/` に小さな CSV を置き、上記の 3 ステップを実行します。
 受け入れ側から元フォルダーの絶対パスにアクセスできる必要があります。受け入れが
 成功すると JSON が作成され、統合が完了すると日付付きのログが作成されます。
 
 ## プロジェクト標準
 
-基本構成は 4 つのディレクトリです。データ中心のプロジェクトを初期化すると、下図の
-`data/` と `rsc/` のサブディレクトリが作成されます。引き継ぎ記録は各手順で生成されます。
+初期化時に下図のすべてのフォルダーが作成されます。引き継ぎ記録は各手順で生成されます。
 
 ```text
 TG01/
@@ -140,6 +148,8 @@ TG01/
 │   └── analyses/      # 分析と成果物作成用スクリプト
 ├── etc/                   # プロジェクト設定と言語設定
 │   └── project-settings.json
+├── AGENTS.md               # 共通手順とフォルダーの用途
+├── CLAUDE.md               # 共通手順の参照とフォルダーの用途
 ├── .codex/skills/
 └── .claude/skills/
 ```
@@ -209,14 +219,13 @@ nayoshi --version
 |---|---|
 | `--target <directory>` | 既存のプロジェクトルート。既定値は現在のディレクトリ |
 | `--source <checkout>` | 開発・テスト用のローカル Nayoshi checkout |
-| `--force` | Nayoshi の同梱スキルディレクトリだけを置き換える |
+| `--force` | Nayoshi の同梱スキルを置き換え、管理対象のルールを更新する |
 | `--help` | ヘルプを表示する |
 | `--version` | インストーラーのバージョンを表示する |
 
-インストーラーは、symlink のルート、スキル内 symlink、安全でない manifest、
-安全でない `.gitignore`、入れ子になった source/target を拒否します。インストールは
-トランザクションとして実行され、置換に失敗した場合は以前の Nayoshi スキルと
-manifest を復元します。
+インストーラーは、入れ子になったソースと対象フォルダー、管理対象パスのシンボリック
+リンク、不完全または重複したルールマーカーを拒否します。更新に失敗した場合は
+変更を取り消し、元のファイルを復元できない場合はバックアップの場所を表示します。
 
 ## 開発
 
@@ -244,6 +253,6 @@ Nayoshi は `MAJOR.MINOR.PATCH` を使用します。
 | `MINOR` | スキルを追加・削除した場合、または後方互換の機能を追加した場合 |
 | `PATCH` | 既存スキル、文書、インストーラーの動作を修正した場合 |
 
-現在のリリースは `0.1.0` です。
+現在のリリースは `0.1.1` です。
 
 > 744番地に生まれた。

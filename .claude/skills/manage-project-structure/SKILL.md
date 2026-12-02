@@ -1,6 +1,6 @@
 ---
 name: manage-project-structure
-description: Preview or apply Nayoshi's standard project directories, baseline documents, and ignore rules. Use for initialization or layout repair, including a data-heavy project.
+description: Preview or apply Nayoshi's complete standard directory tree, baseline documents, and ignore rules. Use for initialization or layout repair.
 ---
 
 # Manage Project Structure
@@ -11,17 +11,9 @@ or obtain it through the initialization skill. Working documents are in English.
 
 The layout works as a plain folder. When Git is enabled, use it for `docs/` and
 `rsc/`. When DVC is enabled, use separate units for `data/` and `etc/`.
-For a data-heavy project, use this layout:
-
-| Directory | Contents |
-|---|---|
-| `data/raw/` | Original source data, kept unmodified |
-| `data/processed/` | Reusable derived data |
-| `data/exp/` | Intermediate experiment outputs and run records |
-| `data/results/` | Final deliverables |
-| `rsc/preprocessing/` | Data preparation scripts |
-| `rsc/exp/` | Experiment scripts |
-| `rsc/analyses/` | Analysis and deliverable generation scripts |
+Create every folder in the [standard directory guide](../initialize-project/references/project-layout.json),
+including the subdirectories under `data/`, `rsc/`, and `docs/handoffs/`.
+The handoff skills fill those folders as work is handed over.
 
 Review the proposed path mapping and dependent scripts before moving existing files.
 
@@ -33,6 +25,6 @@ python3 <skill-dir>/../initialize-project/scripts/scaffold_project.py --root <pr
   --apply --conversation-language <language-tag> --pretty
 ```
 
-Add `--data-layout` to both commands for the data-heavy layout. The first command is
-read-only. Keep local skill directories, `.venv/`, and `.env` Git-ignored. Use the
-registry and environment skills for identity and Python setup.
+The first command is read-only. Both commands use the full standard layout. Keep
+local skill directories, `.venv/`, and `.env` Git-ignored. Use the registry and
+environment skills for identity and Python setup.
