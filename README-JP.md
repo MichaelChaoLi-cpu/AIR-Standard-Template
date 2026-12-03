@@ -22,7 +22,7 @@
 | `inspect-repo` | 構造、所有境界、ignore、Git、DVC、任意の Python 状態を完全な読み取り専用で監査する |
 | `manage-project-registry` | フォルダー ID と導入済みバージョンを登録する |
 | `manage-stage-control` | 指定した引き継ぎの進捗を確認する |
-| `manage-project-structure` | 標準構造と必要なデータディレクトリを作成する |
+| `manage-project-structure` | 標準フォルダー構成を一式作成または修復する |
 | `setup-environment` | uv でプロジェクトの Python 環境を構築・再現する |
 | `prepare-handoff` | 引き渡し用の YAML を作成する |
 | `accept-handoff` | YAML を確認し、合格した場合に受け入れ JSON を記録する |
@@ -73,14 +73,14 @@ Nayoshi は `<!-- nayoshi:begin -->` と `<!-- nayoshi:end -->` の間を更新�
 チーム独自のルールはマーカーの外に記述してください。両方のファイルに各標準
 フォルダーの用途を記載します。`CLAUDE.md` は共通の手順を `AGENTS.md` から読み込みます。
 
-Nayoshi スキルがすでに存在する場合は、ローカル変更を確認してから更新します。
+すでに Nayoshi を導入済みの場合は、スキルのローカル変更を確認してから最新版に更新します。
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.2.0 \
-  --target . --force
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/latest --target . --force
 ```
 
-その後、Codex または Claude で最初のスキルを呼び出します。
+更新後は、`0.1.1` で作成した受け入れ記録を `link-folders` で利用できます。
+新規プロジェクトでは、Codex または Claude で次のスキルを実行します。
 
 ```text
 initialize-project
@@ -90,9 +90,6 @@ initialize-project
 どの手順も省略できます。Git と DVC はローカルで始め、必要になった時点で共有先に接続できます。
 
 ## フォルダーの引き継ぎ
-
-フォルダーのリンク機能は、Nayoshi のソースから試せます。対象プロジェクトで
-`node /path/to/Nayoshi/bin/nayoshi.mjs --target . --force` を実行してください。
 
 各作業フォルダーには、英字を 1 文字以上含む 4〜8 文字の英数字 ID を登録します。
 ID は `docs/nayoshi-project.json` に保存されます。
@@ -105,7 +102,7 @@ ID は `docs/nayoshi-project.json` に保存されます。
    - **リンク** · `link-folders` を実行し、`.nayoshi-links/<source-id>/<handoff>/` から元の
      ファイルを参照します。受け入れ側の `.nayoshi-links/addresses.json` に、引き渡し元の ID ごとに
      元フォルダーのパス、リンク先のフォルダー、承認済みファイル一覧を記録します。
-     リンクとアドレス一覧はローカルに保存されます。
+     リンクとアドレス一覧は Git の追跡対象外です。
    - **統合** · `merge-folders` を実行し、承認済みファイルを `TG01` にコピーします。
      同一内容のファイルはスキップし、検証後に
      `docs/handoffs/merged/TG01xT-TG01-YYYYMMDD.md` を作成します。リンク後の統合も可能です。
@@ -122,6 +119,10 @@ ID は `docs/nayoshi-project.json` に保存されます。
     └── weekly-report/docs/report.md
 ```
 
+アドレス一覧では、引き渡し元のパスは受け入れ側のプロジェクトルート、リンク先のフォルダーは
+`.nayoshi-links/` を基準に記録します。承認済みファイルごとに、元と受け入れ先のパス、
+SHA-256 チェックサム、記録済みのデータ用途、内容量、バイト数を保持します。
+
 リンクは読み取り用として扱ってください。リンク経由で編集すると引き渡し元のファイルが
 変更されます。利用前に `manage-stage-control` で確認し、引き渡し元が移動したり、
 承認済みファイルが変更されたりした場合は再確認してください。
@@ -130,8 +131,7 @@ ID は `docs/nayoshi-project.json` に保存されます。
 ツールが実際のバイト数を計算し、用途、内容量、バイト数を受け入れ記録に保存します。
 
 同じパスに異なる内容がある場合や、受け入れ後に内容が変わった場合は再確認します。
-個別の進捗は `manage-stage-control` で確認できます。YAML の処理には `uv` を使います。
-元のフォルダーと履歴は保持されます。
+YAML の処理には `uv` を使います。統合後も元のフォルダーと履歴は保持されます。
 
 ### 2 つのフォルダーで引き継ぎを試す
 
@@ -279,6 +279,6 @@ Nayoshi は `MAJOR.MINOR.PATCH` を使用します。
 | `MINOR` | スキルを追加・削除した場合、または後方互換の機能を追加した場合 |
 | `PATCH` | 既存スキル、文書、インストーラーの動作を修正した場合 |
 
-このチェックアウトのバージョンは `0.2.0` です。
+`version/latest` は現在のリリースブランチ `version/0.2.0` を指します。
 
 > 744番地に生まれた。

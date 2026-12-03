@@ -22,7 +22,7 @@ separate and explicit.
 | `inspect-repo` | Perform a strictly read-only audit of structure, ownership, ignores, Git, DVC, and optional Python state |
 | `manage-project-registry` | Register the folder ID and record the installed release |
 | `manage-stage-control` | Check the stage of a specific handoff |
-| `manage-project-structure` | Apply the shared layout and optional data directories |
+| `manage-project-structure` | Create or repair the full standard directory layout |
 | `setup-environment` | Set up or reproduce a project-local uv environment |
 | `prepare-handoff` | Write an outgoing YAML manifest |
 | `accept-handoff` | Review the manifest and record acceptance in JSON |
@@ -73,14 +73,15 @@ Nayoshi updates its rules between `<!-- nayoshi:begin -->` and
 `<!-- nayoshi:end -->`. Keep team rules outside those markers. Both files describe
 the purpose of each standard folder. `CLAUDE.md` imports `AGENTS.md` for the shared workflow.
 
-If Nayoshi skills already exist, review local changes and refresh the installation:
+To upgrade an existing installation to the latest release, review local skill edits
+and run:
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.2.0 \
-  --target . --force
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/latest --target . --force
 ```
 
-Then invoke the first skill in Codex or Claude:
+An existing `0.1.1` acceptance receipt can be used with `link-folders` after the
+upgrade. For a new project, invoke this skill in Codex or Claude:
 
 ```text
 initialize-project
@@ -91,9 +92,6 @@ You can skip any of them. Git and DVC can start locally and connect to shared
 storage later.
 
 ## Folder Handoffs
-
-To preview folder linking from the Nayoshi checkout, run
-`node /path/to/Nayoshi/bin/nayoshi.mjs --target . --force` in the target project.
 
 Register each working folder with a stable ID of 4–8 ASCII letters or digits, including
 at least one letter. The ID lives in `docs/nayoshi-project.json`.
@@ -106,7 +104,7 @@ at least one letter. The ID lives in `docs/nayoshi-project.json`.
    - **Link** with `link-folders` to access them in place under
      `.nayoshi-links/<source-id>/<handoff>/`. One address document,
      `.nayoshi-links/addresses.json`, groups the source paths, link directories,
-     and approved file lists by sender ID. The links and document are local.
+     and approved file lists by sender ID. Git ignores the links and address document.
    - **Merge** with `merge-folders` to copy them into `TG01`. It skips identical
      files, verifies the result, and writes
      `docs/handoffs/merged/TG01xT-TG01-YYYYMMDD.md`. You can merge later after linking.
@@ -123,6 +121,11 @@ them creates this layout in `TG01`:
     └── weekly-report/docs/report.md
 ```
 
+In the address document, source folder paths are relative to the recipient project.
+Link directory paths are relative to `.nayoshi-links/`. Each approved file entry
+records its source and destination paths, SHA-256 checksum, and any supplied data
+description, content quantity, and byte count.
+
 Use linked files for reading. Editing a linked file edits the sender's original.
 Check the handoff with `manage-stage-control` before relying on links. If the
 sender moves the folder or changes an approved file, review it before further use.
@@ -131,9 +134,9 @@ For each data file, include a short English description and a content quantity, 
 as the number of rows and columns. The handoff tool calculates the exact byte size
 and retains the three fields in the acceptance record.
 
-A conflicting file or a change after acceptance requires another review. Use
-`manage-stage-control` to check an individual handoff. These skills use `uv` to run
-the YAML helper. The directory merge preserves the source folder and its history.
+A conflicting file or a change after acceptance requires another review. These
+skills use `uv` to run the YAML helper. The directory merge preserves the source
+folder and its history.
 
 ### Try a handoff with two folders
 
@@ -279,6 +282,6 @@ Nayoshi uses `MAJOR.MINOR.PATCH` versioning.
 | `MINOR` | Skills or backward-compatible capabilities are added or removed |
 | `PATCH` | Existing skills, documentation, or installer behavior is corrected |
 
-This checkout uses version `0.2.0`.
+`version/latest` points to the current release, `version/0.2.0`.
 
 > Born at No. 744.
