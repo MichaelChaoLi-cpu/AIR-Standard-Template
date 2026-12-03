@@ -62,7 +62,7 @@ If the target is not a Git repository and initialization was requested, initiali
 branch `main`. Do not make an initial commit automatically. Add only user-provided remotes; use
 `origin` for the primary project remote. Ask before changing any existing remote URL.
 
-Verify that `.gitignore` covers the installed skills, `.venv/`, `.env`, and local caches.
+Verify that `.gitignore` covers the installed skills, `.nayoshi-links/`, `.venv/`, `.env`, and local caches.
 Check DVC ownership only when DVC is configured.
 
 ## Commit

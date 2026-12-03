@@ -4,7 +4,7 @@ A compact, general-purpose project standard delivered as AI agent skills for Cod
 Nayoshi keeps project structure, source history, data versions, and repository health checks
 separate and explicit.
 
-**v0.1.1 · Nayoshi**
+**v0.2.0 · Nayoshi**
 
 > Born at No. 744.
 
@@ -26,6 +26,7 @@ separate and explicit.
 | `setup-environment` | Set up or reproduce a project-local uv environment |
 | `prepare-handoff` | Write an outgoing YAML manifest |
 | `accept-handoff` | Review the manifest and record acceptance in JSON |
+| `link-folders` | Access the accepted files in the sender's folder via local links |
 | `merge-folders` | Merge the accepted files and write the dated log |
 
 The skills are installed for both agents:
@@ -46,16 +47,16 @@ From an existing target project directory, install the latest Nayoshi release:
 npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/latest --target .
 ```
 
-Install version `0.1.1` exactly:
+Install version `0.2.0` exactly:
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target .
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.2.0 --target .
 ```
 
 A successful installation ends with:
 
 ```text
-Installed version: 0.1.1
+Installed version: 0.2.0
 生在744番地。
 ```
 
@@ -64,7 +65,7 @@ The installer:
 - installs the bundled skills into both agent directories;
 - preserves all skills whose names are not owned by Nayoshi;
 - writes `.codex/nayoshi-install.json` with the exact installed version and inventory;
-- merges `.codex/skills/` and `.claude/skills/` into the target `.gitignore`;
+- adds the local skill and link directories to the target `.gitignore`;
 - creates or updates project-level `AGENTS.md` and `CLAUDE.md`;
 - never stages, commits, pushes, initializes Git/DVC, or creates the project structure.
 
@@ -75,7 +76,7 @@ the purpose of each standard folder. `CLAUDE.md` imports `AGENTS.md` for the sha
 If Nayoshi skills already exist, review local changes and refresh the installation:
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 \
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.2.0 \
   --target . --force
 ```
 
@@ -91,6 +92,9 @@ storage later.
 
 ## Folder Handoffs
 
+To preview folder linking from the Nayoshi checkout, run
+`node /path/to/Nayoshi/bin/nayoshi.mjs --target . --force` in the target project.
+
 Register each working folder with a stable ID of 4–8 ASCII letters or digits, including
 at least one letter. The ID lives in `docs/nayoshi-project.json`.
 
@@ -98,8 +102,30 @@ at least one letter. The ID lives in `docs/nayoshi-project.json`.
    `docs/handoffs/outgoing/<handoff>.yaml`.
 2. In `TG01`, run `accept-handoff` with the absolute path to `TG01xT` and the handoff name.
    A passing review allows the skill to write `docs/handoffs/incoming/<handoff>.json`.
-3. In `TG01`, run `merge-folders`. It copies the approved files, skips identical files,
-   verifies the result, and records `docs/handoffs/merged/TG01xT-TG01-YYYYMMDD.md`.
+3. In `TG01`, choose how to use the approved files.
+   - **Link** with `link-folders` to access them in place under
+     `.nayoshi-links/<source-id>/<handoff>/`. One address document,
+     `.nayoshi-links/addresses.json`, groups the source paths, link directories,
+     and approved file lists by sender ID. The links and document are local.
+   - **Merge** with `merge-folders` to copy them into `TG01`. It skips identical
+     files, verifies the result, and writes
+     `docs/handoffs/merged/TG01xT-TG01-YYYYMMDD.md`. You can merge later after linking.
+
+For example, if `TG01` accepts handoffs from both `TG01xT` and `TG02`, linking
+them creates this layout in `TG01`:
+
+```text
+.nayoshi-links/
+├── addresses.json
+├── TG01xT/
+│   └── dataset-review/data/processed/dataset.csv
+└── TG02/
+    └── weekly-report/docs/report.md
+```
+
+Use linked files for reading. Editing a linked file edits the sender's original.
+Check the handoff with `manage-stage-control` before relying on links. If the
+sender moves the folder or changes an approved file, review it before further use.
 
 For each data file, include a short English description and a content quantity, such
 as the number of rows and columns. The handoff tool calculates the exact byte size
@@ -115,15 +141,16 @@ In a fresh test workspace, create both folders and install the same release in e
 
 ```bash
 mkdir TG01xT TG01
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target ./TG01xT
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target ./TG01
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.2.0 --target ./TG01xT
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.2.0 --target ./TG01
 ```
 
 Open each folder in Codex or Claude and invoke `initialize-project`. Use the directory
 names as their folder IDs. Initialization creates the full standard layout. Git and DVC can stay disabled.
 Put a small CSV in `TG01xT/data/processed/`, then follow the three steps above. The
 recipient must have access to the sender’s absolute path. Successful acceptance creates
-the JSON, and a successful merge creates the dated log.
+the JSON. A successful link creates a local directory with the approved files
+accessible through it, and a successful merge creates the dated log.
 
 ## Project Standard
 
@@ -252,6 +279,6 @@ Nayoshi uses `MAJOR.MINOR.PATCH` versioning.
 | `MINOR` | Skills or backward-compatible capabilities are added or removed |
 | `PATCH` | Existing skills, documentation, or installer behavior is corrected |
 
-The current release is `0.1.1`.
+This checkout uses version `0.2.0`.
 
 > Born at No. 744.

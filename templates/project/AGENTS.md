@@ -10,10 +10,11 @@
   three choices are settled.
 - Create the entire standard directory tree during initialization, before asking
   about optional tools. The handoff skills will write the records when used.
-- Use `prepare-handoff` to write the sender's YAML, `accept-handoff` to check it
-  and record the recipient's acceptance, and `merge-folders` to apply the accepted
-  file list. If the files or destinations changed, review the handoff again before
-  merging.
+- Use `prepare-handoff` to write the sender's YAML and `accept-handoff` to record
+  the recipient's approval. Then use `link-folders` to access approved files in
+  place under `.nayoshi-links/<source-id>/` or `merge-folders` to copy them into
+  the recipient project. Consult `.nayoshi-links/addresses.json` for the
+  registered source folders and approved files. Follow the recipient's choice.
 - Resolve bundled scripts and references relative to the installed skill. Run the
   skill against the actual project folder.
 

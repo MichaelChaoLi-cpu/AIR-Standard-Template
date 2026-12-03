@@ -4,7 +4,7 @@
 として提供します。Nayoshi は、プロジェクト構造、ソース履歴、データの版管理、
 リポジトリの健全性確認を、責務の明確なスキルに分離します。
 
-**v0.1.1 · Nayoshi**
+**v0.2.0 · Nayoshi**
 
 > 744番地に生まれた。
 
@@ -26,6 +26,7 @@
 | `setup-environment` | uv でプロジェクトの Python 環境を構築・再現する |
 | `prepare-handoff` | 引き渡し用の YAML を作成する |
 | `accept-handoff` | YAML を確認し、合格した場合に受け入れ JSON を記録する |
+| `link-folders` | 引き渡し元にある承認済みファイルをローカルリンクから参照する |
 | `merge-folders` | 承認済みファイルを統合し、ログを記録する |
 
 スキルは両方の Agent ディレクトリにインストールされます。
@@ -46,16 +47,16 @@
 npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/latest --target .
 ```
 
-バージョン `0.1.1` を指定してインストールします。
+バージョン `0.2.0` を指定してインストールします。
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target .
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.2.0 --target .
 ```
 
 正常に完了すると、最後に次の二行が表示されます。
 
 ```text
-Installed version: 0.1.1
+Installed version: 0.2.0
 生在744番地。
 ```
 
@@ -64,7 +65,7 @@ Installed version: 0.1.1
 - 同梱スキルを Codex と Claude の両方へインストールする。
 - Nayoshi が所有しない名前のスキルをすべて保持する。
 - 正確なバージョンとスキル一覧を `.codex/nayoshi-install.json` に記録する。
-- `.codex/skills/` と `.claude/skills/` を対象の `.gitignore` に追記・統合する。
+- スキルとリンクのローカルフォルダーを対象の `.gitignore` に追加する。
 - プロジェクト直下の `AGENTS.md` と `CLAUDE.md` を作成または更新する。
 - stage、commit、push、Git/DVC の初期化、プロジェクト構造の作成は行わない。
 
@@ -75,7 +76,7 @@ Nayoshi は `<!-- nayoshi:begin -->` と `<!-- nayoshi:end -->` の間を更新�
 Nayoshi スキルがすでに存在する場合は、ローカル変更を確認してから更新します。
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 \
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.2.0 \
   --target . --force
 ```
 
@@ -90,6 +91,9 @@ initialize-project
 
 ## フォルダーの引き継ぎ
 
+フォルダーのリンク機能は、Nayoshi のソースから試せます。対象プロジェクトで
+`node /path/to/Nayoshi/bin/nayoshi.mjs --target . --force` を実行してください。
+
 各作業フォルダーには、英字を 1 文字以上含む 4〜8 文字の英数字 ID を登録します。
 ID は `docs/nayoshi-project.json` に保存されます。
 
@@ -97,9 +101,30 @@ ID は `docs/nayoshi-project.json` に保存されます。
    `docs/handoffs/outgoing/<handoff>.yaml` が作成されます。
 2. `TG01` で `accept-handoff` を実行し、`TG01xT` の絶対パスと引き継ぎ名を指定します。
    確認に合格した場合のみ、`docs/handoffs/incoming/<handoff>.json` が作成されます。
-3. `TG01` で `merge-folders` を実行します。承認したファイルをコピーし、同一内容の
-   ファイルはスキップします。検証後に `docs/handoffs/merged/TG01xT-TG01-YYYYMMDD.md`
-   を作成します。
+3. `TG01` で承認済みファイルの利用方法を選びます。
+   - **リンク** · `link-folders` を実行し、`.nayoshi-links/<source-id>/<handoff>/` から元の
+     ファイルを参照します。受け入れ側の `.nayoshi-links/addresses.json` に、引き渡し元の ID ごとに
+     元フォルダーのパス、リンク先のフォルダー、承認済みファイル一覧を記録します。
+     リンクとアドレス一覧はローカルに保存されます。
+   - **統合** · `merge-folders` を実行し、承認済みファイルを `TG01` にコピーします。
+     同一内容のファイルはスキップし、検証後に
+     `docs/handoffs/merged/TG01xT-TG01-YYYYMMDD.md` を作成します。リンク後の統合も可能です。
+
+たとえば `TG01` が `TG01xT` と `TG02` からの引き継ぎを受け入れてリンクすると、
+次の構成になります。
+
+```text
+.nayoshi-links/
+├── addresses.json
+├── TG01xT/
+│   └── dataset-review/data/processed/dataset.csv
+└── TG02/
+    └── weekly-report/docs/report.md
+```
+
+リンクは読み取り用として扱ってください。リンク経由で編集すると引き渡し元のファイルが
+変更されます。利用前に `manage-stage-control` で確認し、引き渡し元が移動したり、
+承認済みファイルが変更されたりした場合は再確認してください。
 
 データファイルごとに、用途を英語で短く記し、行数と列数などで内容量を示します。
 ツールが実際のバイト数を計算し、用途、内容量、バイト数を受け入れ記録に保存します。
@@ -114,8 +139,8 @@ ID は `docs/nayoshi-project.json` に保存されます。
 
 ```bash
 mkdir TG01xT TG01
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target ./TG01xT
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target ./TG01
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.2.0 --target ./TG01xT
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.2.0 --target ./TG01
 ```
 
 Codex または Claude で各フォルダーを開き、`initialize-project` を実行します。
@@ -123,7 +148,8 @@ Codex または Claude で各フォルダーを開き、`initialize-project` を
 Git と DVC は省略できます。
 `TG01xT/data/processed/` に小さな CSV を置き、上記の 3 ステップを実行します。
 受け入れ側から元フォルダーの絶対パスにアクセスできる必要があります。受け入れが
-成功すると JSON が作成され、統合が完了すると日付付きのログが作成されます。
+成功すると JSON が作成されます。リンクが完了するとローカルフォルダーから承認済みファイルを
+参照でき、統合が完了すると日付付きのログが作成されます。
 
 ## プロジェクト標準
 
@@ -253,6 +279,6 @@ Nayoshi は `MAJOR.MINOR.PATCH` を使用します。
 | `MINOR` | スキルを追加・削除した場合、または後方互換の機能を追加した場合 |
 | `PATCH` | 既存スキル、文書、インストーラーの動作を修正した場合 |
 
-現在のリリースは `0.1.1` です。
+このチェックアウトのバージョンは `0.2.0` です。
 
 > 744番地に生まれた。

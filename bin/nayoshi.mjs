@@ -19,13 +19,14 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-const CLI_VERSION = "0.1.1";
+const CLI_VERSION = "0.2.0";
 const PACKAGE_NAME = "nayoshi";
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const NAYOSHI_SKILLS = [
   "accept-handoff",
   "initialize-project",
   "inspect-repo",
+  "link-folders",
   "manage-data-version",
   "manage-git-version",
   "manage-project-registry",
@@ -39,7 +40,6 @@ const SKILL_TARGETS = [
   { label: "Codex", parts: [".codex", "skills"] },
   { label: "Claude", parts: [".claude", "skills"] },
 ];
-const GITIGNORE_PATTERNS = [".codex/skills/", ".claude/skills/"];
 const RULE_FILES = ["AGENTS.md", "CLAUDE.md"];
 const RULE_BEGIN = "<!-- nayoshi:begin -->";
 const RULE_END = "<!-- nayoshi:end -->";
@@ -249,15 +249,16 @@ function prepareGitignore(targetRoot) {
   const coverage = {
     ".codex/skills/": [".codex/skills/", "/.codex/skills/", ".codex/", "/.codex/"],
     ".claude/skills/": [".claude/skills/", "/.claude/skills/", ".claude/", "/.claude/"],
+    "/.nayoshi-links/": ["/.nayoshi-links/", ".nayoshi-links/"],
   };
-  const missing = GITIGNORE_PATTERNS.filter(
-    (pattern) => !coverage[pattern].some((candidate) => lines.has(candidate)),
-  );
+  const missing = Object.entries(coverage).filter(
+    ([, candidates]) => !candidates.some((candidate) => lines.has(candidate)),
+  ).map(([pattern]) => pattern);
   if (missing.length === 0) {
     return textUpdate(file, original);
   }
   const separator = original && !original.endsWith("\n") ? "\n" : "";
-  const heading = original.trim() ? "\n# Nayoshi local agent skills\n" : "# Nayoshi local agent skills\n";
+  const heading = original.trim() ? "\n# Nayoshi local files\n" : "# Nayoshi local files\n";
   return textUpdate(file, `${original}${separator}${heading}${missing.join("\n")}\n`);
 }
 

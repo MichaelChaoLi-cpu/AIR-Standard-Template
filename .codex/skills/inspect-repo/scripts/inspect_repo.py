@@ -23,6 +23,7 @@ LAYOUT_PATH = (
 LOCAL_PROBES = {
     ".codex/skills/": ".codex/skills/.air-standard-ignore-probe",
     ".claude/skills/": ".claude/skills/.air-standard-ignore-probe",
+    ".nayoshi-links/": ".nayoshi-links/.air-standard-ignore-probe",
     ".venv/": ".venv/.air-standard-ignore-probe",
     ".env": ".env",
     "__pycache__/": "__pycache__/.air-standard-ignore-probe",

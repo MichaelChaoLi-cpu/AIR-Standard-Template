@@ -1,14 +1,17 @@
 ---
 name: manage-stage-control
-description: Inspect the stage of one Nayoshi handoff from its YAML manifest, acceptance JSON, and verified merge log. Use when deciding whether to accept, merge, or resume a specific handoff.
+description: Inspect one Nayoshi handoff from its YAML manifest, acceptance JSON, links, and merge log. Use when deciding whether to accept, link, merge, or resume a handoff.
 ---
 
 # Manage Stage Control
 
 Handoff state belongs to a particular sender, recipient, and handoff name. The
 [handoff helper](../prepare-handoff/scripts/handoff.py) reports `prepared`,
-`accepted`, or `merged` from those records. The current scope must still pass its
-checks before an unmerged handoff is reported as accepted.
+`accepted`, `linked`, or `merged`. Before a merge, the helper checks that the
+approved source files, address document, and recorded links still match the
+acceptance.
+After a merge, `status` reports the merge log. Use the `link` command again
+to recheck an existing link when its live source is still needed.
 
 From the recipient folder, use the sender's absolute directory and selected handoff
 name:

@@ -26,5 +26,5 @@ python3 <skill-dir>/../initialize-project/scripts/scaffold_project.py --root <pr
 ```
 
 The first command is read-only. Both commands use the full standard layout. Keep
-local skill directories, `.venv/`, and `.env` Git-ignored. Use the registry and
+local skill directories, `.nayoshi-links/`, `.venv/`, and `.env` Git-ignored. Use the registry and
 environment skills for identity and Python setup.

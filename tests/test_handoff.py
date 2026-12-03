@@ -20,12 +20,7 @@ class HandoffTests(unittest.TestCase):
         self.source = Path(temp.name).resolve() / "TG01xT"
         self.target = self.source.with_name("TG01")
         for root, host in ((self.source, ".codex"), (self.target, ".claude")):
-            root.mkdir()
-            self.run_command(["node", REPO / "bin/nayoshi.mjs", "--target", root])
-            self.run_command([
-                sys.executable, root / host / "skills/manage-project-registry/scripts/project_registry.py",
-                "register", "--root", root, "--folder-id", root.name,
-            ])
+            self.install_project(root, host)
         self.write(self.source, "data/processed/dataset.csv", "id,value\n1,10\n")
         self.write(self.source, "docs/validation.md", "# Validation\n")
         self.write(self.source, "docs/excluded.md", "Outside the handoff.\n")
@@ -33,6 +28,16 @@ class HandoffTests(unittest.TestCase):
         self.receipt = self.target / "docs/handoffs/incoming/dataset-review.json"
         self.manifest = self.source / "docs/handoffs/outgoing/dataset-review.yaml"
         self.logs = self.target / "docs/handoffs/merged"
+        self.links = self.target / ".nayoshi-links/TG01xT/dataset-review"
+        self.addresses = self.target / ".nayoshi-links/addresses.json"
+
+    def install_project(self, root, host):
+        root.mkdir()
+        self.run_command(["node", REPO / "bin/nayoshi.mjs", "--target", root])
+        self.run_command([
+            sys.executable, root / host / "skills/manage-project-registry/scripts/project_registry.py",
+            "register", "--root", root, "--folder-id", root.name,
+        ])
 
     def run_command(self, args, *, cwd=None, fail=False):
         run = subprocess.run([str(arg) for arg in args], cwd=cwd, capture_output=True, text=True)
@@ -48,25 +53,30 @@ class HandoffTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(value, encoding="utf-8")
 
-    def prepare(self, *, describe=True):
-        script = self.source / ".codex/skills/prepare-handoff/scripts/handoff.py"
+    def prepare(self, *, describe=True, remap_document=False, source=None, handoff="dataset-review"):
+        source = source or self.source
+        script = source / ".codex/skills/prepare-handoff/scripts/handoff.py"
         description = [
             "--describe", "data/processed/dataset.csv",
             "Cleaned inputs for validation.", "1 data row across 2 columns, excluding the header.",
         ]
+        document = (
+            ["--map", "docs/validation.md", "docs/review-notes.md"]
+            if remap_document else ["--file", "docs/validation.md"]
+        )
         return self.run_command([
-            sys.executable, script, "prepare", "--root", self.source, "--to", "TG01",
-            "--handoff", "dataset-review", "--sender", "Sender", "--scope", "The clean dataset",
+            sys.executable, script, "prepare", "--root", source, "--to", "TG01",
+            "--handoff", handoff, "--sender", "Sender", "--scope", "The clean dataset",
             "--resume", "Read docs/validation.md", "--file", "data/processed/dataset.csv",
-            "--file", "docs/validation.md", *(description if describe else []),
+            *document, *(description if describe else []),
         ], fail=not describe)
 
-    def receive(self, mode, *, fail=False):
+    def receive(self, mode, *, fail=False, source=None, handoff="dataset-review"):
         script = self.target / ".claude/skills/prepare-handoff/scripts/handoff.py"
         extra = ["--reviewer", "Recipient"] if mode == "accept" else []
         result = self.run_command([
-            sys.executable, script, mode, "--root", self.target, "--source", self.source,
-            "--handoff", "dataset-review", *extra,
+            sys.executable, script, mode, "--root", self.target, "--source", source or self.source,
+            "--handoff", handoff, *extra,
         ], fail=fail)
         return result.stderr if fail else json.loads(result.stdout)
 
@@ -170,6 +180,105 @@ class HandoffTests(unittest.TestCase):
         self.assertIn("Provide --describe SOURCE DESCRIPTION CONTENTS", result.stderr)
         self.assertFalse(self.manifest.exists())
 
+    def test_link_approved_files_and_merge_later(self):
+        self.prepare(remap_document=True)
+        self.assertIn("accepted handoff receipt is required", self.receive("link", fail=True))
+        self.assertFalse(self.links.exists())
+        self.receive("accept")
+        self.assertFalse(self.links.exists())
+        self.assertFalse(self.addresses.exists())
+
+        result = self.receive("link")
+        self.assertEqual(result["state"], "linked")
+        self.assertEqual(Path(result["directory"]), self.links)
+        self.assertEqual(Path(result["record"]), self.addresses)
+        record = json.loads(self.addresses.read_text())
+        self.assertEqual(record["recipient_id"], "TG01")
+        folder = record["folders"]["TG01xT"]
+        self.assertEqual(folder["source_path"], "../TG01xT")
+        self.assertEqual(folder["link_directory"], "TG01xT")
+        handoff = folder["handoffs"]["dataset-review"]
+        self.assertEqual(handoff["link_directory"], "TG01xT/dataset-review")
+        self.assertEqual(handoff["files"], yaml.safe_load(self.manifest.read_text())["files"])
+        dataset = self.links / "data/processed/dataset.csv"
+        self.assertFalse(dataset.readlink().is_absolute())
+        self.assertEqual(dataset.resolve(strict=True), self.source / "data/processed/dataset.csv")
+        self.assertEqual(dataset.read_text(), "id,value\n1,10\n")
+        self.assertEqual((self.links / "docs/review-notes.md").read_text(), "# Validation\n")
+        self.assertFalse((self.links / "docs/excluded.md").exists())
+        self.assertFalse((self.links / "docs/validation.md").exists())
+        self.assertFalse((self.target / "data/processed/dataset.csv").exists())
+        self.assertFalse((self.target / "docs/review-notes.md").exists())
+        self.assertFalse(self.logs.exists())
+        self.assertEqual(self.receive("status")["state"], "linked")
+        self.assertTrue(self.receive("link")["already_linked"])
+
+        self.run_command(["git", "init", "-q"], cwd=self.target)
+        self.run_command(["git", "check-ignore", "-q", self.links], cwd=self.target)
+        self.run_command(["git", "check-ignore", "-q", self.addresses], cwd=self.target)
+        self.assertEqual(self.receive("merge")["state"], "merged")
+        self.assertEqual(self.receive("status")["state"], "merged")
+        copied = self.target / "data/processed/dataset.csv"
+        self.assertFalse(copied.is_symlink())
+        self.assertEqual(copied.read_bytes(), dataset.read_bytes())
+
+    def test_address_book_groups_handoffs_from_multiple_source_folders(self):
+        other = self.source.with_name("TG02")
+        self.install_project(other, ".codex")
+        self.write(other, "data/processed/dataset.csv", "id,value\n2,20\n")
+        self.write(other, "docs/validation.md", "# TG02 results\n")
+        for source, handoff in (
+            (self.source, "dataset-review"), (other, "weekly-report"), (self.source, "follow-up"),
+        ):
+            self.prepare(source=source, handoff=handoff)
+            self.receive("accept", source=source, handoff=handoff)
+            result = self.receive("link", source=source, handoff=handoff)
+            self.assertEqual(Path(result["record"]), self.addresses)
+
+        record = json.loads(self.addresses.read_text())
+        self.assertEqual(set(record["folders"]), {"TG01xT", "TG02"})
+        self.assertEqual(set(record["folders"]["TG01xT"]["handoffs"]), {"dataset-review", "follow-up"})
+        other_folder = record["folders"]["TG02"]
+        self.assertEqual(other_folder["source_path"], "../TG02")
+        weekly = other_folder["handoffs"]["weekly-report"]
+        weekly_links = self.addresses.parent / weekly["link_directory"]
+        self.assertEqual((weekly_links / "docs/validation.md").read_text(), "# TG02 results\n")
+        self.assertEqual((self.links / "docs/validation.md").read_text(), "# Validation\n")
+        self.assertEqual(self.receive("status", source=other, handoff="weekly-report")["state"], "linked")
+
+    def test_address_book_does_not_claim_a_missing_link_directory_is_valid(self):
+        self.prepare()
+        self.receive("accept")
+        self.receive("link")
+        shutil.rmtree(self.links)
+        self.assertIn("Missing link directory", self.receive("status", fail=True))
+        self.assertTrue(self.addresses.is_file())
+        self.receive("link")
+        self.assertEqual(self.receive("status")["state"], "linked")
+
+    def test_link_does_not_replace_existing_path_or_retargeted_link(self):
+        self.prepare()
+        self.receive("accept")
+        self.write(self.links, "docs/validation.md", "Local notes\n")
+        self.assertIn("Link directory conflicts", self.receive("link", fail=True))
+        self.assertEqual((self.links / "docs/validation.md").read_text(), "Local notes\n")
+        shutil.rmtree(self.links)
+        self.receive("link")
+        path = self.links / "docs/validation.md"
+        path.unlink()
+        path.symlink_to(self.source / "docs/excluded.md")
+        self.assertIn("Link is missing or changed", self.receive("status", fail=True))
+        self.assertIn("Link is missing or changed", self.receive("link", fail=True))
+        self.assertEqual(path.read_text(), "Outside the handoff.\n")
+
+    def test_link_status_rejects_source_changes(self):
+        self.prepare()
+        self.receive("accept")
+        self.receive("link")
+        self.write(self.source, "data/processed/dataset.csv", "Changed after linking\n")
+        self.assertIn("Source file changed", self.receive("status", fail=True))
+        self.assertIn("Source file changed", self.receive("link", fail=True))
+
     def test_acceptance_rejects_incorrect_byte_size(self):
         self.prepare()
         offer = yaml.safe_load(self.manifest.read_text())
@@ -201,6 +310,8 @@ class HandoffTests(unittest.TestCase):
         self.prepare()
         self.receive("accept")
         self.write(self.source, "data/processed/dataset.csv", "Changed after acceptance\n")
+        self.assertIn("Source file changed", self.receive("link", fail=True))
+        self.assertFalse(self.links.exists())
         self.assertIn("Source file changed", self.receive("merge", fail=True))
         self.assertTrue(self.receipt.is_file())
         self.assert_no_merge()
@@ -235,6 +346,9 @@ class HandoffTests(unittest.TestCase):
         before = (self.target / "data.dvc").read_bytes()
         self.prepare()
         self.receive("accept")
+        self.assertEqual(self.receive("link")["state"], "linked")
+        self.assertEqual((self.target / "data.dvc").read_bytes(), before)
+        self.assertFalse((self.target / "data/processed/dataset.csv").exists())
         self.receive("merge")
         self.assertNotEqual((self.target / "data.dvc").read_bytes(), before)
         self.assertFalse((self.target / ".git").exists())

@@ -110,6 +110,7 @@ Merge missing entries into `.gitignore`; never replace the file. At minimum, ens
 ```gitignore
 .codex/skills/
 .claude/skills/
+/.nayoshi-links/
 .venv/
 .env
 __pycache__/

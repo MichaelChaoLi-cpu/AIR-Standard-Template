@@ -1,0 +1,4 @@
+interface:
+  display_name: "Link Folders"
+  short_description: "Link approved files from an accepted handoff"
+  default_prompt: "Use $link-folders to link an accepted Nayoshi handoff."

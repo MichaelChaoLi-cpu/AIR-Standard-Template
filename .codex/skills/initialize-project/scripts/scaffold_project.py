@@ -21,6 +21,7 @@ IGNORE_ENTRIES = (
     ".ruff_cache/",
     ".DS_Store",
     "/.nayoshi-handoff.lock/",
+    "/.nayoshi-links/",
     "/.nayoshi-merge-*/",
 )
 READMES = {

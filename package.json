@@ -1,6 +1,6 @@
 {
   "name": "nayoshi",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Install Nayoshi general-project skills for Codex and Claude.",
   "private": true,
   "type": "module",

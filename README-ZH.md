@@ -3,7 +3,7 @@
 一套面向通用项目的轻量标准，以 Codex 和 Claude 的 AI Agent Skills 形式提供。Nayoshi
 将项目结构、源码历史、数据版本和仓库健康检查拆分为职责明确的独立技能。
 
-**v0.1.1 · Nayoshi**
+**v0.2.0 · Nayoshi**
 
 > 生在744番地。
 
@@ -25,6 +25,7 @@
 | `setup-environment` | 使用 uv 建立或复现项目环境 |
 | `prepare-handoff` | 生成交出 YAML |
 | `accept-handoff` | 检阅 YAML 并在通过后写入接收 JSON |
+| `link-folders` | 通过本地链接访问交出目录中已核准的文件 |
 | `merge-folders` | 合并核准文件并写入日志 |
 
 技能会同时安装到两个 Agent 目录：
@@ -45,16 +46,16 @@
 npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/latest --target .
 ```
 
-精确安装 `0.1.1`：
+精确安装 `0.2.0`：
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target .
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.2.0 --target .
 ```
 
 安装成功时，最后两行是：
 
 ```text
-Installed version: 0.1.1
+Installed version: 0.2.0
 生在744番地。
 ```
 
@@ -63,7 +64,7 @@ Installed version: 0.1.1
 - 将内置技能安装到 Codex 和 Claude 两个目录；
 - 保留所有不属于 Nayoshi 的其他技能；
 - 写入 `.codex/nayoshi-install.json`，记录精确版本和技能清单；
-- 将 `.codex/skills/` 和 `.claude/skills/` 合并写入目标 `.gitignore`；
+- 将本地技能目录和链接目录加入目标项目的 `.gitignore`；
 - 创建或更新项目根目录的 `AGENTS.md` 和 `CLAUDE.md`；
 - 不执行 stage、commit、push，不初始化 Git/DVC，也不创建项目标准目录。
 
@@ -74,7 +75,7 @@ Nayoshi 更新 `<!-- nayoshi:begin -->` 与 `<!-- nayoshi:end -->` 之间的规�
 如果目标中已经存在 Nayoshi 技能，请先检查本地修改，再更新安装：
 
 ```bash
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 \
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.2.0 \
   --target . --force
 ```
 
@@ -89,6 +90,9 @@ Git 和 DVC 都可以先在本地使用，需要协作时再连接共享位置�
 
 ## 目录交接
 
+目录链接功能可以从当前 Nayoshi 源码试用。在目标项目中运行
+`node /path/to/Nayoshi/bin/nayoshi.mjs --target . --force`。
+
 给每个工作目录登记一个稳定 ID，使用 4–8 位英文字母或数字，至少含一个字母。ID 保存在
 `docs/nayoshi-project.json`。
 
@@ -96,8 +100,26 @@ Git 和 DVC 都可以先在本地使用，需要协作时再连接共享位置�
    `docs/handoffs/outgoing/<handoff>.yaml`。
 2. 在 `TG01` 运行 `accept-handoff`，传入 `TG01xT` 的绝对路径和交接名。审查通过后，
    接收方才会写入 `docs/handoffs/incoming/<handoff>.json`。
-3. 在 `TG01` 运行 `merge-folders`，复制核准文件，跳过内容相同的文件，校验后生成
-   `docs/handoffs/merged/TG01xT-TG01-YYYYMMDD.md`。
+3. 在 `TG01` 选择如何使用核准文件。
+   - **链接** · 运行 `link-folders`，通过 `.nayoshi-links/<交出方ID>/<交接名>/` 访问原文件。
+     `.nayoshi-links/addresses.json` 是接收方的地址总表，按交出方 ID 记录源目录地址、本地链接目录
+     及核准文件清单。链接和地址表都保存在本地。
+   - **合并** · 运行 `merge-folders`，将核准文件复制进 `TG01`，跳过内容相同的文件，
+     校验后生成 `docs/handoffs/merged/TG01xT-TG01-YYYYMMDD.md`。链接后也可再合并。
+
+例如 `TG01` 分别接收并链接 `TG01xT` 和 `TG02` 的交接后，会生成以下结构：
+
+```text
+.nayoshi-links/
+├── addresses.json
+├── TG01xT/
+│   └── dataset-review/data/processed/dataset.csv
+└── TG02/
+    └── weekly-report/docs/report.md
+```
+
+请把链接当作读取入口。通过链接编辑会修改交出方的原文件。使用链接前，可用
+`manage-stage-control` 校验交接。如果交出目录移动或核准文件变化，应重新核对。
 
 每个数据文件附一条简短的英文用途说明和内容量，例如数据行数与列数。交接工具计算实际字节数，
 并把用途、内容量和字节数一并保存在接收记录中。
@@ -111,14 +133,15 @@ Git 和 DVC 都可以先在本地使用，需要协作时再连接共享位置�
 
 ```bash
 mkdir TG01xT TG01
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target ./TG01xT
-npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.1.1 --target ./TG01
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.2.0 --target ./TG01xT
+npx --yes github:MichaelChaoLi-cpu/AIR-Standard-Template#version/0.2.0 --target ./TG01
 ```
 
 分别在 Codex 或 Claude 中打开两个目录并运行 `initialize-project`。用目录名作为各自
 的 ID。初始化会建立完整的标准目录，第一次试跑可以跳过 Git 和 DVC。
 把一份小 CSV 放进 `TG01xT/data/processed/`，按上面三步完成交接。接收方需要能访问
-交出方的绝对路径。接收通过后会生成 JSON，合并成功后会生成带日期的日志。
+交出方的绝对路径。接收通过后会生成 JSON，链接成功后可从本地链接目录访问核准文件，
+合并成功后会生成带日期的日志。
 
 ## 项目标准
 
@@ -244,6 +267,6 @@ Nayoshi 使用 `主版本号.次版本号.修订号`。
 | 次版本号 | 新增、移除技能或加入向后兼容能力 |
 | 修订号 | 修正现有技能、文档或安装器行为 |
 
-当前发布版本为 `0.1.1`。
+当前代码版本为 `0.2.0`。
 
 > 生在744番地。

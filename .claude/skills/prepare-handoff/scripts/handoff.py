@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["PyYAML==6.0.3"]
 # ///
-"""Prepare, accept, and merge an explicit snapshot of project files."""
+"""Prepare, accept, link, and merge an explicit snapshot of project files."""
 
 import argparse
 from contextlib import ExitStack, contextmanager
@@ -21,13 +21,15 @@ import yaml
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "manage-project-registry/scripts"))
-from project_registry import REGISTRY, folder_id, json_text, read_registry, safe_path, write_new
+from project_registry import REGISTRY, folder_id, json_text, read_json, read_registry, safe_path, write_new
 
 
 OFFER = "nayoshi-handoff/2"
 LEGACY_OFFER = "nayoshi-handoff/1"
 RECEIPT = "nayoshi-acceptance/1"
 RECORDS = "docs/handoffs"
+LINKS = ".nayoshi-links"
+LINK_ADDRESSES = "nayoshi-link-addresses/1"
 UNITS = {"data", "etc"}
 FILE_FIELDS = {"source", "destination", "sha256"}
 DATA_FIELDS = {"description", "contents", "size_bytes"}
@@ -302,7 +304,7 @@ def destination_pointers(root, plan):
     return pointers
 
 
-def inspect_snapshot(root, source, name):
+def inspect_source(root, source, name):
     offer, manifest_hash = load_offer(source, name)
     source_id = read_registry(source)["folder_id"]
     recipient_id = read_registry(root)["folder_id"]
@@ -314,18 +316,12 @@ def inspect_snapshot(root, source, name):
         raise ValueError("The source or recipient folder ID does not match the handoff.")
     if offer.get("dvc_pointer_sha256") != pointer_versions(source, used_units(offer["files"], "source")):
         raise ValueError("Source DVC versions changed after preparation.")
-    plan = []
-    directory_entries = {}
     for entry in offer["files"]:
         checksum, size = file_evidence(payload_path(source, entry["source"]))
         if checksum != entry["sha256"]:
             raise ValueError(f"Source file changed after preparation: {entry['source']}")
         if "size_bytes" in entry and size != entry["size_bytes"]:
             raise ValueError(f"Source file size does not match manifest: {entry['source']}")
-        previous = destination_state(root, entry["destination"], directory_entries)
-        if previous is not None and previous != entry["sha256"]:
-            raise ValueError(f"Conflicting destination content: {entry['destination']}")
-        plan.append({**entry, "action": "skip-identical" if previous else "add"})
     return {
         "handoff": name,
         "source_id": source_id,
@@ -333,13 +329,24 @@ def inspect_snapshot(root, source, name):
         "source_folder": source.name,
         "recipient_folder": root.name,
         "manifest_sha256": manifest_hash,
-        "recipient_dvc_before": destination_pointers(root, plan),
-        "plan": plan,
+        "files": offer["files"],
     }
 
 
+def inspect_snapshot(root, source, name):
+    snapshot = inspect_source(root, source, name)
+    plan = []
+    directory_entries = {}
+    for entry in snapshot.pop("files"):
+        previous = destination_state(root, entry["destination"], directory_entries)
+        if previous is not None and previous != entry["sha256"]:
+            raise ValueError(f"Conflicting destination content: {entry['destination']}")
+        plan.append({**entry, "action": "skip-identical" if previous else "add"})
+    return {**snapshot, "recipient_dvc_before": destination_pointers(root, plan), "plan": plan}
+
+
 @contextmanager
-def merge_lock(root):
+def handoff_lock(root):
     path = root / ".nayoshi-handoff.lock"
     try:
         path.mkdir()
@@ -353,7 +360,7 @@ def merge_lock(root):
 
 def accept(root, source, args):
     receipt_path = record_path(root, "receipt", args.handoff)
-    with merge_lock(root):
+    with handoff_lock(root):
         snapshot = inspect_snapshot(root, source, args.handoff)
         receipt = {
             "schema": RECEIPT,
@@ -369,7 +376,7 @@ def accept(root, source, args):
 def load_receipt(root, name):
     path = record_path(root, "receipt", name)
     if not path.is_file():
-        raise ValueError("An accepted handoff receipt is required before merging.")
+        raise ValueError("An accepted handoff receipt is required before merging or linking.")
     contents = path.read_bytes()
     receipt = json.loads(contents)
     if (
@@ -504,7 +511,7 @@ def save_dvc_metadata(root, staging, pointers, rollback):
 
 
 def merge(root, source, name):
-    with merge_lock(root):
+    with handoff_lock(root):
         receipt, receipt_hash = load_receipt(root, name)
         existing_log = find_log(root, receipt_hash)
         if existing_log is not None:
@@ -516,6 +523,121 @@ def merge(root, source, name):
     return {"state": "merged", "log": str(path)}
 
 
+def accepted_source(root, source, name, receipt):
+    snapshot = inspect_source(root, source, name)
+    files = snapshot.pop("files")
+    if any(receipt.get(key) != value for key, value in snapshot.items()):
+        raise ValueError("Acceptance is stale or has changed. Review the handoff again.")
+    plan = receipt.get("plan")
+    if not isinstance(plan, list) or not all(isinstance(entry, dict) for entry in plan):
+        raise ValueError("Acceptance has an invalid file list.")
+    if [{key: value for key, value in entry.items() if key != "action"} for entry in plan] != files:
+        raise ValueError("Accepted file list has changed. Review the handoff again.")
+    return files
+
+
+def link_entries(link_root, source, files):
+    for entry in files:
+        parent, _, name = entry["destination"].rpartition("/")
+        path = safe_path(link_root, parent) / name
+        target = os.path.relpath(payload_path(source, entry["source"]), path.parent)
+        yield path, target
+
+
+def load_link_addresses(path, recipient_id):
+    if not path.exists():
+        return {"schema": LINK_ADDRESSES, "recipient_id": recipient_id, "folders": {}}
+    addresses = read_json(path)
+    if (
+        addresses.get("schema") != LINK_ADDRESSES
+        or addresses.get("recipient_id") != recipient_id
+        or not isinstance(addresses.get("folders"), dict)
+    ):
+        raise ValueError(f"Invalid link address book: {path}")
+    return addresses
+
+
+def save_link_addresses(path, addresses):
+    contents = json_text(addresses)
+    if not path.exists():
+        write_new(path, contents)
+        return
+    with tempfile.TemporaryDirectory(dir=path.parent) as staging:
+        pending = Path(staging) / path.name
+        pending.write_text(contents, encoding="utf-8")
+        os.replace(pending, path)
+
+
+def handoff_link(root, source, name, receipt, receipt_hash, *, create=False):
+    source_id = folder_id(receipt.get("source_id"))
+    recipient_id = folder_id(receipt.get("recipient_id"))
+    relative_directory = f"{source_id}/{name}"
+    link_root = safe_path(root, f"{LINKS}/{relative_directory}")
+    address_path = safe_path(root, f"{LINKS}/addresses.json")
+    addresses = load_link_addresses(address_path, recipient_id)
+    folders = addresses["folders"]
+    if any(key != source_id and key.casefold() == source_id.casefold() for key in folders):
+        raise ValueError(f"Folder ID conflicts with an existing link address: {source_id}")
+    source_path = os.path.relpath(source, root)
+    folder = folders.get(source_id, {
+        "source_path": source_path,
+        "link_directory": source_id,
+        "handoffs": {},
+    })
+    if not isinstance(folder, dict) or not isinstance(folder.get("handoffs"), dict):
+        raise ValueError(f"Invalid link address for folder {source_id}: {address_path}")
+    handoffs = folder["handoffs"]
+    if not create and name not in handoffs and not link_root.exists():
+        return None
+    if folder.get("source_path") != source_path or folder.get("link_directory") != source_id:
+        raise ValueError(f"Folder ID {source_id} is already registered at a different link address.")
+    files = accepted_source(root, source, name, receipt)
+    entry = {
+        "link_directory": relative_directory,
+        "receipt_sha256": receipt_hash,
+        "manifest_sha256": receipt["manifest_sha256"],
+        "files": files,
+    }
+    result = {"state": "linked", "directory": str(link_root), "record": str(address_path)}
+    if name in handoffs:
+        if handoffs[name] != entry:
+            raise ValueError(f"Link address conflicts with this acceptance: {link_root}")
+        if link_root.is_dir():
+            for path, target in link_entries(link_root, source, files):
+                if not path.is_symlink() or os.readlink(path) != target:
+                    raise ValueError(f"Link is missing or changed: {path}")
+            if create:
+                result["already_linked"] = True
+            return result
+        if not create:
+            raise ValueError(f"Missing link directory: {link_root}")
+    if link_root.exists():
+        raise ValueError(f"Link directory conflicts with this acceptance: {link_root}")
+    with ExitStack() as rollback:
+        created = []
+        rollback.callback(remove_empty_directories, created)
+        make_parents(link_root, root, created)
+        link_root.mkdir()
+        created.append(link_root)
+        for path, target in link_entries(link_root, source, files):
+            make_parents(path, root, created)
+            path.symlink_to(target)
+            rollback.callback(path.unlink)
+        if load_receipt(root, name)[1] != receipt_hash:
+            raise ValueError("Acceptance changed while creating links. Review the handoff again.")
+        handoffs[name] = entry
+        folders[source_id] = folder
+        save_link_addresses(address_path, addresses)
+        rollback.pop_all()
+    return result
+
+
+def link(root, source, name):
+    with handoff_lock(root):
+        receipt, receipt_hash = load_receipt(root, name)
+        return handoff_link(root, source, name, receipt, receipt_hash, create=True)
+
+
 def status(root, source, name):
     if not record_path(root, "receipt", name).exists():
         return {"state": "prepared", **inspect_snapshot(root, source, name)}
@@ -523,6 +645,9 @@ def status(root, source, name):
     existing_log = find_log(root, receipt_hash)
     if existing_log is not None:
         return {"state": "merged", "log": str(existing_log)}
+    linked = handoff_link(root, source, name, receipt, receipt_hash)
+    if linked is not None:
+        return linked
     snapshot = inspect_snapshot(root, source, name)
     if any(receipt.get(key) != value for key, value in snapshot.items()):
         raise ValueError("Acceptance is stale. Review the handoff again.")
@@ -541,7 +666,7 @@ def directory(path, label):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
-    for name in ("prepare", "review", "accept", "merge", "status"):
+    for name in ("prepare", "review", "accept", "link", "merge", "status"):
         command = modes.add_parser(name)
         command.add_argument("--root", required=True, type=Path)
         command.add_argument("--handoff", required=True)
@@ -575,6 +700,8 @@ def main():
                 result = {"state": "review-passed", **inspect_snapshot(root, source, args.handoff)}
             elif args.mode == "accept":
                 result = accept(root, source, args)
+            elif args.mode == "link":
+                result = link(root, source, args.handoff)
             elif args.mode == "merge":
                 result = merge(root, source, args.handoff)
             else:
